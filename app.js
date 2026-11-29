@@ -2009,10 +2009,26 @@ function navigation(items, courant, principaux){
   $("#bMenu").onclick = () => {
     openSheet(`<div class="spread"><h2>Menu</h2><button class="btn ghost" data-close>Fermer</button></div>
       ${G.map(([p,L])=>`<div class="mgrp"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
+    volant();
     $("#sheet").querySelectorAll(".menu a").forEach(a => a.addEventListener("click", () => closeSheet()));
   };
   const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
+  let fd = $("#fabDesk"); if (!fd){ fd = document.createElement("button"); fd.id = "fabDesk"; fd.type = "button"; fd.className = "fabdesk"; fd.setAttribute("aria-label", "Actions rapides"); fd.innerHTML = ICO.nouveau + "<span>Actions rapides</span>"; document.body.appendChild(fd); }
+  fd.onclick = () => document.body.classList.contains("menu-ouvert") ? closeSheet() : actionsRapides();
 }
+/* Inclinaison 3D au survol (souris uniquement, coupée si l'appareil demande moins d'animations) */
+(() => {
+  const sel = ".menu a,.actions button,.kpi,.meter,a.citem,button.citem";
+  if (!matchMedia("(hover:hover) and (pointer:fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let cible = null;
+  addEventListener("pointermove", e => {
+    const el = e.target.closest?.(sel);
+    if (cible && cible !== el){ cible.style.transform = ""; cible = null; }
+    if (!el) return; cible = el;
+    const r = el.getBoundingClientRect(), x = (e.clientX - r.left)/r.width - .5, y = (e.clientY - r.top)/r.height - .5;
+    el.style.transform = `perspective(700px) rotateX(${(-y*7).toFixed(2)}deg) rotateY(${(x*9).toFixed(2)}deg) translateZ(6px)`;
+  }, {passive:true});
+})();
 function principauxDe(r){
   return ({
     president:["accueil","synthese","consignes","caisse"], vicepresident:["accueil","synthese","suivi","notifications"], tuteurs:["accueil","programme","suivi","notifications"], accompagnement:["accueil","suivi","messages","consignes"],
@@ -3289,8 +3305,9 @@ function heroAccueil(sousTitre){
     <button class="srch" type="button" data-rech><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Rechercher un étudiant, une formation, un rapport…</button></section>`;
 }
 function ringHTML(frac, centre, label, violet){
-  const r = 34, C = 2*Math.PI*r, f = frac==null || isNaN(frac) ? 0 : Math.max(0, Math.min(1, frac));
-  return `<div class="ring ${violet?"v":""}"><div class="c"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="tr" cx="42" cy="42" r="${r}" fill="none" stroke-width="8"/><circle class="pr" cx="42" cy="42" r="${r}" fill="none" stroke-width="8" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C*(1-f)).toFixed(1)}" style="--off:${(C*(1-f)).toFixed(1)};--C:${C.toFixed(1)}"/></svg><b>${esc(centre)}</b></div><span class="l">${esc(label)}</span></div>`;
+  /* v29 : indicateur en barre horizontale (chiffre, libellé, progression) ; même signature qu'avant */
+  const f = frac==null || isNaN(frac) ? 0 : Math.max(0, Math.min(1, frac));
+  return `<div class="meter ${violet?"v":""}" role="group" aria-label="${esc(label)} : ${esc(centre)}"><b>${esc(centre)}</b><span class="l">${esc(label)}</span><span class="track" aria-hidden="true"><i style="width:${Math.round(f*100)}%"></i></span></div>`;
 }
 const ratio = (a, b) => b ? a/b : null;
 function anneaux(){
@@ -3315,7 +3332,7 @@ function anneaux(){
   } catch(e){ console.error(e); return ""; }
 }
 /* Menu volant : le panneau flotte au-dessus de la barre, ses boutons jaillissent un à un */
-function volant(){ return; $("#sheet").classList.add("flot"); document.body.classList.add("menu-ouvert"); $("#sheet").querySelectorAll(".actions button,.menu a").forEach((b,i)=>b.style.setProperty("--k", i)); }
+function volant(){ $("#sheet").classList.add("flot"); document.body.classList.add("menu-ouvert"); $("#sheet").querySelectorAll(".actions button,.menu a").forEach((b,i)=>b.style.setProperty("--k", i)); }
 let dernierY = 0;
 addEventListener("scroll", () => { const y = scrollY, bn = $("#bnav"); if (!bn || Math.abs(y - dernierY) < 10) return; bn.classList.toggle("cache", y > dernierY && y > 160 && innerHeight + y < document.documentElement.scrollHeight - 40); dernierY = y; }, {passive:true});
 function actionsRapides(){
@@ -3349,19 +3366,18 @@ function actionsRapides(){
 }
 /* Après chaque rendu : animations à l'arrivée sur une page seulement (pas à chaque mise à jour en direct) */
 function finRendu(){
-  const sp = $("#splash"); if (sp && S.authPret && !sp.classList.contains("out") && (!S.uid || S.loaded.params || S.loaded.moi && !compte())){ sp.classList.add("out"); setTimeout(()=>sp.remove(), 600); }
+  const sp = $("#splash"); if (sp && S.authPret && !sp.classList.contains("out") && (!S.uid || S.loaded.params || S.loaded.moi && !compte())){ setTimeout(()=>{ sp.classList.add("out"); setTimeout(()=>sp.remove(), 700); }, Math.max(0, (window.__splashMin||0) - Date.now())); }
   const main = $("#main"), cle = location.hash + "|" + (S.uid||"") + "|" + (S.loaded.params?1:0);
   main.querySelectorAll("[data-rech]").forEach(b => b.onclick = rechercheGlobale);
   if (cle === S.derniereVue) return;
   S.derniereVue = cle;
-  return; /* v27 : plus d'animations d'entrée ni de comptage (rapidité) */
   [...main.children].forEach((c,i)=>c.style.setProperty("--i", Math.min(i, 10)));
   main.querySelectorAll(".kpis,.rings,.clist").forEach(g => [...g.children].forEach((c,j)=>c.style.setProperty("--j", Math.min(j, 8))));
   main.classList.remove("anim"); void main.offsetWidth; main.classList.add("anim");
   clearTimeout(finRendu.t); finRendu.t = setTimeout(()=>main.classList.remove("anim"), 1400);
   /* anneaux : tracé progressif ; chiffres clés : comptage */
   main.querySelectorAll(".ring .pr").forEach(c => { const off = c.getAttribute("stroke-dashoffset"); c.style.transition = "none"; c.setAttribute("stroke-dashoffset", c.getAttribute("stroke-dasharray")); requestAnimationFrame(()=>requestAnimationFrame(()=>{ c.style.transition = ""; c.setAttribute("stroke-dashoffset", off); })); });
-  main.querySelectorAll(".kpi .v").forEach(el => {
+  main.querySelectorAll(".kpi .v,.meter b").forEach(el => {
     const t = el.textContent.trim(), m = t.match(/^(-?)([\d\s  ]+)(\s?%)?$/); if (!m) return;
     const fin = Number(m[2].replace(/\D/g,"")); if (!(fin > 0) || fin > 10000000) return;
     const t0 = performance.now(), d = 700, fmt = n => m[1] + Math.round(n).toLocaleString("fr-FR").replace(/[  ]/g," ") + (m[3]||"");
