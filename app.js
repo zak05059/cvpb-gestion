@@ -265,6 +265,8 @@ function calculer(D, ref){
 
 /* ======== Utilitaires d'interface ======== */
 const $ = s => document.querySelector(s);
+/* Lien fourni par un utilisateur : seuls http(s) sont rendus cliquables (bloque javascript:, data:…) */
+const urlSure = u => /^https?:\/\//i.test(String(u||"").trim()) ? String(u).trim() : "#";
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const F = n => (n==null||isNaN(n)) ? "—" : Math.round(n).toLocaleString("fr-FR").replace(/ | /g," ");
 const FC = n => F(n) + " FCFA";
@@ -283,7 +285,7 @@ function confirmBtn(btn, label, fn){ btn.onclick = () => { if (btn.dataset.sure!
 
 /* ======== État ======== */
 const S = {
-  db:null, fb:null, uid:null, email:null, moi:null, sansConfig:false, authPret:false, stale:false, jx:[], rapportsEquipe:[], demandesCours:[], rapportsDelegues:[], notesTuteurs:[], decisions:[], taches:[], reunions:[], audit:[],
+  db:null, fb:null, uid:null, email:null, moi:null, sansConfig:false, authPret:false, stale:false, jx:[], rapportsEquipe:[], rapportsActivite:[], demandesCours:[], rapportsDelegues:[], notesTuteurs:[], decisions:[], taches:[], reunions:[], audit:[],
   etudiants:[], prive:{}, encaissements:[], depots:[], operations:[], seances:[], notes:[], programme:[], pointagesTut:[], pointagesCom:[], tshirts:[], aides:[], comp:[], params:null, comptes:{}, demandes:{}, journal:[], journalPub:[], journalFin:[], tut:[], T:null, etat:{}, tf:{tuteur:"", statut:"", spec:""},
   loaded:{}, C:null, pf:{types:["academie","tutorat","communaute","reunion"], vue:"semaine", ref:"", miens:false}, sub:{equipe:"", delegues:"demandes", caisse:"synthese", pedagogie:"seances", admin:"comptes", etudiants:""},
   f:{q:"", niveau:"", situation:"", spec:""}, rf:{q:"", nature:"", mois:"", statut:"valides"},
@@ -352,7 +354,7 @@ const VIEWS = [
   {id:"programme", l:"Programme", ok:()=>true},
   {id:"consignes", l:"Consignes", ok:()=>true},
   {id:"delegues", l:"Délégués de spécialité", ok:()=>estDelegue() || supDelegues()},
-  {id:"equipe", l:"Espace responsables", ok:()=>jeSuisEquipe() || gouvSup()},
+  {id:"equipe", l:"Rapports et redevabilité", ok:()=>jeSuisEquipe() || gouvSup() || presidence() || examinateur() || S.programme.some(e=>e.type==="communaute" && (e.intervenants||[]).includes(S.email))},
   {id:"taches", l:"Tâches", ok:()=>true},
   {id:"decisions", l:"Décisions", ok:()=>gouvSup() || S.decisions.length>0},
   {id:"reunions", l:"Réunions", ok:()=>true},
@@ -439,7 +441,7 @@ function rendu(){
   if (role()==="tuteur"){ renderTuteur(main); majBadge(); return; }
   const v = view();
   const lab = x => x.id==="accueil" ? (c.role==="president" ? "Tableau général" : "Mon espace") : x.l;
-  const nb = x => x.id==="notifications" ? nonLues().length : x.id==="tutorat" && can("tut.suivre") ? S.T.nouveaux.length : x.id==="suivi" ? (role()==="tuteurs" ? S.rapportsHebdo.filter(r=>r.statut==="Soumis").length : role()==="accompagnement" ? S.rapportsHebdo.filter(r=>r.statut==="Validé").length : role()==="secretaire" ? etatSuivi().aControler : 0) : x.id==="synthese" ? (role()==="secretaire" ? S.rapportsResp.filter(r=>r.statut==="Transmis").length : presidence() ? S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe).length : S.rapportsResp.filter(r=>r.auteurEmail===S.email && r.statut==="Complément demandé").length) : x.id==="messages" ? S.messages.filter(m=>m.statut==="À envoyer" && (lectureTotale() || domainesMsg().includes(m.domaine))).length : x.id==="consignes" ? (lectureTotale() ? S.consignes.filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today()).length : consignesNonLues()) : x.id==="delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length + (aRole("formation","tuteurs") && !presidence() ? S.demandesCours.filter(d=>d.statut==="Soumise").length : 0) : x.id==="taches" ? S.taches.filter(t=>executeur(t) && t.statut==="À faire").length : x.id==="decisions" ? mesDecisions().filter(d=>(d.exec?.[ek(S.email)]?.statut||"À démarrer")==="À démarrer" && !["Exécutée","Annulée"].includes(d.statut)).length : 0;
+  const nb = x => x.id==="equipe" ? nbRedevabilite() : x.id==="notifications" ? nonLues().length : x.id==="tutorat" && can("tut.suivre") ? S.T.nouveaux.length : x.id==="suivi" ? (role()==="tuteurs" ? S.rapportsHebdo.filter(r=>r.statut==="Soumis").length : role()==="accompagnement" ? S.rapportsHebdo.filter(r=>r.statut==="Validé").length : role()==="secretaire" ? etatSuivi().aControler : 0) : x.id==="synthese" ? (role()==="secretaire" ? S.rapportsResp.filter(r=>r.statut==="Transmis").length : presidence() ? S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe).length : S.rapportsResp.filter(r=>r.auteurEmail===S.email && r.statut==="Complément demandé").length) : x.id==="messages" ? S.messages.filter(m=>m.statut==="À envoyer" && (lectureTotale() || domainesMsg().includes(m.domaine))).length : x.id==="consignes" ? (lectureTotale() ? S.consignes.filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today()).length : consignesNonLues()) : x.id==="delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length + (aRole("formation","tuteurs") && !presidence() ? S.demandesCours.filter(d=>d.statut==="Soumise").length : 0) : x.id==="taches" ? S.taches.filter(t=>executeur(t) && t.statut==="À faire").length : x.id==="decisions" ? mesDecisions().filter(d=>(d.exec?.[ek(S.email)]?.statut||"À démarrer")==="À démarrer" && !["Exécutée","Annulée"].includes(d.statut)).length : 0;
   navigation(VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
@@ -461,7 +463,7 @@ function rendu(){
 function espace(tut){
   document.body.classList.toggle("tut", !!tut);
   $("#appTitle").textContent = tut ? "Espace Tuteurs CVPB" : "CVPB Manager";
-  $("#appSub").textContent = tut ? "Rapports hebdomadaires · CVPB Académie 2026-2027" : "Gouvernance · Finances · Suivi des étudiants";
+  $("#appSub").textContent = tut ? "Rapports · CVPB Académie" : "Plateforme de gestion";
 }
 function gate(t, msg, extra){ return `<div class="gate"><img src="${document.querySelector(".brand img").src}" alt=""><h2>${esc(t)}</h2><p class="muted">${msg}</p>${extra||""}</div>`; }
 
@@ -1959,27 +1961,57 @@ const ICO = (() => {
   };
 })();
 ICO.programme = ICO.hebdo;
+{ const s = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  ICO.tshirts = s('<path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>');
+  ICO.aides = s('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.5v.01"/>');
+  ICO.equipe = s('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>'); }
 const icoDe = id => ICO[String(id).replace(/^t-/,"")] || ICO[{nouveau:"nouveau", rapports:"registre", notifs:"notifications"}[String(id).replace(/^t-/,"")]] || ICO.menu;
 function initiales(n){ return String(n||"?").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase(); }
 
 /* items : [{id, l, n}] ; principaux : identifiants à mettre dans la barre basse */
+/* ---------- Navigation institutionnelle (v27) : sept pôles, barre latérale, fil d'Ariane ---------- */
+const POLES = [
+  ["Pilotage", ["accueil","programme","notifications"]],
+  ["Gouvernance", ["decisions","consignes","taches","reunions","organigramme","audit"]],
+  ["Rapports et performance", ["equipe","synthese","rapports","evaluations","classement"]],
+  ["CVPB Académie", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
+  ["Finances", ["etudiants","registre","cotisations","tshirts","caisse","depots"]],
+  ["Communication", ["messages"]],
+  ["Administration", ["admin","compte"]]
+];
+const TPOLE = {"t-accueil":"accueil","t-programme":"programme","t-notifs":"notifications","t-consignes":"consignes","t-taches":"taches","t-reunions":"reunions","t-organigramme":"organigramme","t-hebdo":"equipe","t-rapports":"equipe","t-nouveau":"equipe","t-etudiants":"suivi","t-delegues":"delegues","t-classement":"classement","t-compte":"compte"};
+const poleDe = id => (POLES.find(([,L])=>L.includes(TPOLE[id]||id))||["Autres"])[0];
+function grouper(items){
+  const G = POLES.map(([p])=>[p,[]]), autres = [];
+  items.forEach(x => { const g = G.find(([p])=>p===poleDe(x.id)); (g ? g[1] : autres).push(x); });
+  if (autres.length) G.push(["Autres", autres]);
+  return G.filter(([,L])=>L.length);
+}
 function navigation(items, courant, principaux){
-  $("#tabs").innerHTML = items.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${esc(x.l)}${x.n?` (${x.n})`:""}</a>`).join("");
+  const nb = n => n ? `<b class="nb">${n>99?"99+":n}</b>` : "";
+  const lienSide = x => `<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`;
+  const G = grouper(items);
+  $("#sidenav").innerHTML = G.map(([p,L])=>`<div class="grp"><p class="gl">${esc(p)}</p>${L.map(lienSide).join("")}</div>`).join("");
+  $("#tabs").innerHTML = "";
+  const cur = items.find(x=>x.id===courant), c = compte();
+  $("#crumb").innerHTML = cur ? `<span>CVPB Manager</span><i>/</i><span>${esc(poleDe(courant))}</span>` : "";
+  $("#ptitle").textContent = cur ? cur.l : "";
+  document.title = (cur ? cur.l + " · " : "") + "CVPB Manager";
+  if (c) $("#sideuser").innerHTML = `<span class="avatar">${esc(initiales(c.nom))}</span><span><b>${esc(c.nom)}</b><small>${esc(ROLES[role()]?.l||"")}</small></span>`;
   const bn = $("#bnav"); bn.hidden = false;
   const pr = principaux.map(id=>items.find(x=>x.id===id)).filter(Boolean).slice(0,4);
-  const court = l => ({"Tableau de bord":"Accueil","Tableau général":"Accueil","Mon espace":"Accueil","Mon tableau de bord":"Accueil","Alertes et notifications":"Alertes","Notifications":"Alertes","Registre des encaissements":"Registre","Suivi des cotisations":"Cotisations","Suivi pédagogique":"Pédagogie","Rapports des tuteurs":"Tutorat","Mes consignes":"Consignes","Nouveau rapport":"Rapport","Mes rapports":"Rapports","Mes dépôts à la caisse":"Dépôts","WhatsApp étudiants":"WhatsApp","Suivi des étudiants":"Suivi","Synthèses et rapports":"Synthèses","Catalogue des formations":"Catalogue","Rapport de la semaine":"Rapport","Mes étudiants":"Étudiants","Journal d'audit":"Audit","Délégués de spécialité":"Délégués","Espace responsables":"Équipe","Programme":"Programme"}[l] || l);
-  const lien = x => `<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(court(x.l))}</span>${x.n?`<b class="nb">${x.n>99?"99+":x.n}</b>`:""}</a>`;
+  const court = l => ({"Tableau de bord":"Accueil","Tableau général":"Accueil","Mon espace":"Accueil","Mon tableau de bord":"Accueil","Alertes et notifications":"Alertes","Notifications":"Alertes","Registre des encaissements":"Registre","Suivi des cotisations":"Cotisations","Suivi pédagogique":"Pédagogie","Mes consignes":"Consignes","Rapport de la semaine":"Rapport","Mes rapports":"Rapports","Mes dépôts à la caisse":"Dépôts","WhatsApp étudiants":"WhatsApp","Suivi des étudiants":"Suivi","Synthèses et rapports":"Synthèses","Catalogue des formations":"Catalogue","Mes étudiants":"Étudiants","Journal d'audit":"Audit","Délégués de spécialité":"Délégués","Rapports et redevabilité":"Rapports","T-shirts (tailles et commande)":"T-shirts","Demandes d'aide des étudiants":"Aides"}[l] || l);
+  const lien = x => `<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(court(x.l))}</span>${nb(x.n)}</a>`;
   const p3 = pr.slice(0,3);
   bn.innerHTML = p3.slice(0,2).map(lien).join("") + `<button type="button" class="fab" id="bFab" aria-label="Actions rapides">${ICO.nouveau}</button>` + (p3[2] ? lien(p3[2]) : "<span></span>")
     + `<button type="button" id="bMenu" ${p3.some(x=>x.id===courant)?"":'aria-current="page"'}>${ICO.menu}<span>Menu</span></button>`;
-  $("#bFab").onclick = () => document.body.classList.contains("menu-ouvert") ? closeSheet() : actionsRapides();
+  $("#bFab").onclick = () => actionsRapides();
   $("#bMenu").onclick = () => {
     openSheet(`<div class="spread"><h2>Menu</h2><button class="btn ghost" data-close>Fermer</button></div>
-      <div class="menu">${items.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}${x.n?` (${x.n})`:""}</span></a>`).join("")}</div>`);
-    volant();
+      ${G.map(([p,L])=>`<div class="mgrp"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
     $("#sheet").querySelectorAll(".menu a").forEach(a => a.addEventListener("click", () => closeSheet()));
   };
-  const av = $("#avatar"); if (av && compte()){ av.hidden = false; av.textContent = initiales(compte().nom); }
+  const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
 }
 function principauxDe(r){
   return ({
@@ -2705,7 +2737,7 @@ function rapportHebdoHTML(r){
     ${row("Matières et thèmes", r.matieres)}${(r.types||[]).length?`<h4>Activités</h4><p>${esc(r.types.join(" · "))}</p>`:""}${row("Détail des activités", r.activites)}
     ${row("Difficultés rencontrées", r.difficultes)}${row("Progression constatée", r.progression)}
     ${(r.accompagnement||[]).length?`<h4>Accompagnement particulier</h4><div class="plist">${r.accompagnement.map(x=>`<div class="prow"><span><b>${esc(x.nom||nomEtu(x.matricule))}</b><br><span class="small muted">${esc(x.motif)}</span></span>${S.dossiers.some(d=>d.source?.ref===r.id && d.matricule===x.matricule)?'<span class="pill ok">Suivi ouvert</span>':""}</div>`).join("")}</div>`:""}
-    ${row("Recommandations", r.recommandations)}${r.justificatifs?`<h4>Justificatifs</h4><p>${/^https?:\/\//.test(r.justificatifs)?`<a href="${esc(r.justificatifs)}" target="_blank" rel="noopener">${esc(r.justificatifs)}</a>`:esc(r.justificatifs)}</p>`:""}
+    ${row("Recommandations", r.recommandations)}${r.justificatifs?`<h4>Justificatifs</h4><p>${/^https?:\/\//.test(r.justificatifs)?`<a href="${esc(urlSure(r.justificatifs))}" target="_blank" rel="noopener">${esc(r.justificatifs)}</a>`:esc(r.justificatifs)}</p>`:""}
   </div>`;
 }
 /* ---------- Fiche d'un rapport hebdomadaire : circuit de validation ---------- */
@@ -3253,7 +3285,7 @@ function heroAccueil(sousTitre){
   const c = compte(), h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
   const prenom = String(c?.nom||"").trim().split(/\s+/)[0] || "";
   const date = new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-  return `<section class="hero"><img class="wm" src="icon-512.png" alt=""><div><p>${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p><h2>${salut}, ${esc(prenom)} 👋</h2><p>${esc(sousTitre || ROLES[role()]?.l || "")}</p></div>
+  return `<section class="hero"><img class="wm" src="icon-512.png" alt=""><div><p>${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p><h2>${salut}, ${esc(prenom)}</h2><p>${esc(sousTitre || ROLES[role()]?.l || "")}</p></div>
     <button class="srch" type="button" data-rech><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Rechercher un étudiant, une formation, un rapport…</button></section>`;
 }
 function ringHTML(frac, centre, label, violet){
@@ -3283,7 +3315,7 @@ function anneaux(){
   } catch(e){ console.error(e); return ""; }
 }
 /* Menu volant : le panneau flotte au-dessus de la barre, ses boutons jaillissent un à un */
-function volant(){ $("#sheet").classList.add("flot"); document.body.classList.add("menu-ouvert"); $("#sheet").querySelectorAll(".actions button,.menu a").forEach((b,i)=>b.style.setProperty("--k", i)); }
+function volant(){ return; $("#sheet").classList.add("flot"); document.body.classList.add("menu-ouvert"); $("#sheet").querySelectorAll(".actions button,.menu a").forEach((b,i)=>b.style.setProperty("--k", i)); }
 let dernierY = 0;
 addEventListener("scroll", () => { const y = scrollY, bn = $("#bnav"); if (!bn || Math.abs(y - dernierY) < 10) return; bn.classList.toggle("cache", y > dernierY && y > 160 && innerHeight + y < document.documentElement.scrollHeight - 40); dernierY = y; }, {passive:true});
 function actionsRapides(){
@@ -3322,7 +3354,7 @@ function finRendu(){
   main.querySelectorAll("[data-rech]").forEach(b => b.onclick = rechercheGlobale);
   if (cle === S.derniereVue) return;
   S.derniereVue = cle;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  return; /* v27 : plus d'animations d'entrée ni de comptage (rapidité) */
   [...main.children].forEach((c,i)=>c.style.setProperty("--i", Math.min(i, 10)));
   main.querySelectorAll(".kpis,.rings,.clist").forEach(g => [...g.children].forEach((c,j)=>c.style.setProperty("--j", Math.min(j, 8))));
   main.classList.remove("anim"); void main.offsetWidth; main.classList.add("anim");
@@ -3939,7 +3971,7 @@ function ficheDemandeCours(id){
     <p class="small muted">${esc(dcType(d.type))} · ${esc(groupeLib(d.groupe))} · ${esc(d.delegueNom)} · ${dtFR(d.creeLe)}</p>
     <div class="quote">${esc(d.besoin)}</div>
     <dl class="dl">${d.nbEtudiants?`<dt>Étudiants concernés</dt><dd>${esc(d.nbEtudiants)}</dd>`:""}<dt>Urgence</dt><dd>${esc(d.urgence)}</dd>${d.dateSouhaitee?`<dt>Date souhaitée</dt><dd>${dFR(d.dateSouhaitee)}</dd>`:""}</dl>
-    ${d.lien?`<div class="row"><a class="btn" href="${esc(d.lien)}" target="_blank" rel="noopener noreferrer">📎 Ouvrir le document</a></div>`:""}
+    ${d.lien?`<div class="row"><a class="btn" href="${esc(urlSure(d.lien))}" target="_blank" rel="noopener noreferrer">📎 Ouvrir le document</a></div>`:""}
     ${d.reponse?`<h3>Réponse</h3><div class="quote">${esc(d.reponse)}</div>`:""}
     ${traite && ouverte?`<label class="f" for="dc_r">Réponse au délégué<textarea id="dc_r" maxlength="1500" placeholder="Qui assure le cours, quand, où ; ou le motif du refus.">${esc(d.reponse||"")}</textarea></label>
       <div class="row">${d.statut==="Soumise"?`<button class="btn primary" data-dcs="Prise en charge">Prendre en charge</button>`:""}<button class="btn vert" data-dcs="Traitée">Marquer comme traitée</button>${aRole("formation","tuteurs")?`<button class="btn danger" data-dcs="Refusée">Refuser</button>`:""}</div>`:""}
@@ -3993,7 +4025,7 @@ function ficheRapportDelegue(id){
     <p class="small muted">Rapport de ${esc(r.delegueNom)} · ${esc(semLib(r.semaine))}</p>
     <dl class="dl"><dt>Effectif</dt><dd>${esc(r.effectif??"—")}${r.actifs!=null?` · ${esc(r.actifs)} actifs cette semaine`:""}</dd><dt>Ambiance</dt><dd>${esc(r.ambiance)} /5 · ${esc(PARTICIPATION[r.ambiance]||"")}</dd></dl>
     ${RD_CHAMPS.map(([k,l])=>r[k]?`<h3>${l}</h3><div class="quote">${esc(r[k])}</div>`:"").join("")}
-    ${r.lien?`<div class="row"><a class="btn" href="${esc(r.lien)}" target="_blank" rel="noopener noreferrer">📎 Pièce jointe</a></div>`:""}
+    ${r.lien?`<div class="row"><a class="btn" href="${esc(urlSure(r.lien))}" target="_blank" rel="noopener noreferrer">📎 Pièce jointe</a></div>`:""}
     <h3>Contrôle</h3>
     ${VISAS.map(([k,l])=>{ const v = r.visas?.[k]; return `<div class="prow"><span><b>${l}</b>${v?`<br><span class="small muted">${esc(v.par)} · ${dtFR(v.le)}</span>${v.obs?`<br><span class="small">${esc(v.obs)}</span>`:""}`:""}</span><span class="pill ${v?"ok":"warn"}">${v?"Contrôlé":"En attente"}</span></div>`; }).join("")}
     ${aFaire.length?`<label class="f" for="rd_o">Mes observations<textarea id="rd_o" maxlength="1500" placeholder="Obligatoire pour retourner le rapport."></textarea></label>
@@ -4169,75 +4201,250 @@ function scoreImplication(em, ym){
 }
 const niveauImp = v => v==null ? {l:"Pas de données", c:"mute"} : v>=.8 ? {l:"Très impliqué", c:"ok"} : v>=.6 ? {l:"Impliqué", c:"ok"} : v>=.4 ? {l:"À relancer", c:"warn"} : {l:"Alerte", c:"bad"};
 
+/* =====================================================================
+   RAPPORTS ET REDEVABILITÉ (v27)
+   Chaîne : membre d'équipe → responsable de sa commission → Secrétariat général → Présidence.
+   Chargés d'organisation : rapport hebdomadaire (comme tout membre) + rapport après chaque activité
+   de la communauté dont ils sont responsables (contrôlé par le SG, validé par la Présidence).
+   Données : rapports_equipe (hebdomadaire, circuit Soumis → Validé / À compléter),
+             rapports_activite/{id de l'événement} (Soumis → Contrôlé / À compléter → Validé).
+   ===================================================================== */
+const ROLES_RESP = ["vicepresident","encaissement","caisse","formation","tuteurs","accompagnement","responsable"];
+const niveauDe = c => !c ? "membre" : rolesDe(c).includes("secretaire") ? "sg" : ((c.commissionsResp||[]).length || rolesDe(c).some(r=>ROLES_RESP.includes(r))) ? "responsable" : "membre";
+const NIV_LIB = {membre:"Membre d'équipe", responsable:"Responsable", sg:"Secrétariat général"};
+const respDeCommission = com => actifsTous().filter(c=>(c.commissionsResp||[]).includes(com));
+/* Qui examine le rapport hebdomadaire d'une personne */
+function examinateursDe(r){
+  const c = S.comptes[r.email] || {}, n = niveauDe(c);
+  if (n==="sg") return {lib:"la Présidence", qui:"president"};
+  if (n==="responsable") return {lib:"le Secrétariat général", qui:"sg"};
+  const resp = [...new Map((r.commissions||c.commissions||[]).flatMap(respDeCommission).filter(x=>x.em!==r.email).map(x=>[x.em,x])).values()];
+  return resp.length ? {lib:resp.map(x=>x.nom).join(", "), qui:"resp", ems:resp.map(x=>x.em)} : {lib:"le Secrétariat général", qui:"sg"};
+}
+function jExamine(r){
+  if (!r || r.email===S.email) return false;
+  if (presidence()) return true;
+  const ex = examinateursDe(r);
+  if (aRole("secretaire")) return ex.qui==="sg";
+  return ex.qui==="resp" && (ex.ems||[]).includes(S.email);
+}
+const statutRE = r => r?.statut || "Déposé";
+const pillRE = r => { const s = statutRE(r); return `<span class="pill ${s==="Validé"||s==="Contrôlé"?"ok":s==="À compléter"?"bad":s==="Déposé"?"mute":"warn"}">${esc(s)}</span>`; };
+const aExaminer = () => S.rapportsEquipe.filter(r=>statutRE(r)==="Soumis" && jExamine(r) && (!presidence() || examinateursDe(r).qui==="president"));
+const examinateur = () => presidence() || aRole("secretaire") || mesComsResp().length>0;
+/* Rapports d'activité : événements « Communauté » passés, dont la personne est responsable */
+const activitesPassees = () => S.programme.filter(e=>e.type==="communaute" && e.statut!=="Annulée" && e.date<=today() && (e.intervenants||[]).length);
+const raDe = id => S.rapportsActivite.find(r=>r.id===id);
+const mesRAaFaire = () => activitesPassees().filter(e=>(e.intervenants||[]).includes(S.email) && (!raDe(e.id) || raDe(e.id).statut==="À compléter"));
+const raAExaminer = () => S.rapportsActivite.filter(r => (aRole("secretaire") && !presidence() && r.statut==="Soumis") || (presidence() && ["Soumis","Contrôlé"].includes(r.statut)));
+const mesACompleter = () => S.rapportsEquipe.filter(r=>r.email===S.email && statutRE(r)==="À compléter");
+const nbRedevabilite = () => aExaminer().length + mesRAaFaire().length + raAExaminer().length + mesACompleter().length;
+
 function vEquipe(){
-  const moi = jeSuisEquipe(), sup = gouvSup(), chef = mesComsResp().length>0;
-  const onglets = [...(moi?[["rapport","Mon rapport"]]:[]), ...((sup||chef)?[["rapports","Rapports de l'équipe"]]:[]), ["implication", sup?"Implication":"Mon implication"]];
-  const sub = onglets.some(o=>o[0]===S.sub.equipe) ? S.sub.equipe : onglets[0][0];
+  const moi = jeSuisEquipe(), sup = gouvSup() || presidence(), chef = mesComsResp().length>0;
+  const ongl = [
+    ...(moi ? [["rapport","Mon rapport hebdomadaire"]] : []),
+    ...(examinateur() ? [["examiner", `À examiner${aExaminer().length?` (${aExaminer().length})`:""}`]] : []),
+    ["activites", `Rapports d'activité${mesRAaFaire().length+raAExaminer().length?` (${mesRAaFaire().length+raAExaminer().length})`:""}`],
+    ...((sup||chef) ? [["suivi","Suivi des dépôts"]] : []),
+    ["implication", sup ? "Implication" : "Mon implication"]
+  ];
+  const sub = ongl.some(o=>o[0]===S.sub.equipe) ? S.sub.equipe : ongl[0][0];
   const sem = semCourante(), prec = addJ(sem,-7);
   let body = "";
   if (sub==="rapport"){
-    const r = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===sem);
-    const anciens = S.rapportsEquipe.filter(x=>x.email===S.email && x.semaine!==sem).sort((a,b)=>String(b.semaine).localeCompare(String(a.semaine))).slice(0,6);
-    body = `<form id="ref" class="form card"><div class="spread"><h3>Mon rapport · ${esc(semLib(sem))}</h3>${r?'<span class="pill ok">Déposé</span>':'<span class="pill bad">À déposer avant dimanche</span>'}</div>
-      <label class="f" for="re1">Ce que j'ai fait cette semaine<textarea id="re1" maxlength="1500" placeholder="Actions menées, résultats obtenus.">${esc(r?.fait||"")}</textarea></label>
-      <label class="f" for="re2">Difficultés ou besoins<textarea id="re2" maxlength="1000">${esc(r?.difficultes||"")}</textarea></label>
-      <label class="f" for="re3">Ce que je prévois la semaine prochaine<textarea id="re3" maxlength="1000">${esc(r?.prevu||"")}</textarea></label>
-      <div class="row"><button class="btn primary" type="submit">${r?"Mettre à jour":"Déposer mon rapport"}</button></div></form>
-      ${anciens.length?`<div class="card"><h3>Mes rapports précédents</h3>${anciens.map(x=>`<details><summary class="small"><b>${esc(semLib(x.semaine))}</b></summary><p class="small"><b>Fait :</b> ${esc(x.fait)}</p>${x.difficultes?`<p class="small"><b>Difficultés :</b> ${esc(x.difficultes)}</p>`:""}${x.prevu?`<p class="small"><b>Prévu :</b> ${esc(x.prevu)}</p>`:""}</details>`).join("")}</div>`:""}`;
+    const c = compte(), niv = niveauDe(c), semE = mesACompleter().some(x=>x.semaine===S.reSem) ? S.reSem : sem, r = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===semE);
+    const ex = examinateursDe({email:S.email, commissions:c.commissions||[]}), verrou = statutRE(r)==="Validé";
+    const equipe = chef ? equipeActive().filter(x=>x.em!==S.email && (x.commissions||[]).some(k=>mesComsResp().includes(k))) : [];
+    const deposes = equipe.filter(x=>S.rapportsEquipe.some(y=>y.email===x.em && y.semaine===sem));
+    const anciens = S.rapportsEquipe.filter(x=>x.email===S.email && x.semaine!==semE).sort((a,b)=>String(b.semaine).localeCompare(String(a.semaine))).slice(0,8);
+    body = `<div class="steps" aria-label="Circuit du rapport"><span class="st on">1 · Vous (${esc(NIV_LIB[niv])})</span><span class="st ${r?"on":""}">2 · Examen par ${esc(ex.lib)}</span><span class="st ${verrou?"on":""}">3 · Validé</span>${niv!=="sg"?`<span class="st">4 · Synthèse du SG à la Présidence</span>`:""}</div>
+      ${r && statutRE(r)==="À compléter" ? `<div class="banner"><b>À compléter</b> · ${esc(r.revue?.par||"")} : ${esc(r.revue?.commentaire||"")}</div>` : ""}
+      ${verrou ? `<div class="card"><div class="spread"><h3>Mon rapport · ${esc(semLib(semE))}</h3>${pillRE(r)}</div>${rapportREHTML(r)}</div>` :
+      `<form id="ref" class="form card" data-sem="${esc(semE)}"><div class="spread"><h3>Mon rapport · ${esc(semLib(semE))}</h3>${r?pillRE(r):'<span class="pill bad">À déposer avant dimanche soir</span>'}</div>
+      <label class="f" for="re1">Activités réalisées et résultats obtenus<textarea id="re1" maxlength="2000" placeholder="Ce que vous avez fait cette semaine, avec des faits et des chiffres.">${esc(r?.fait||"")}</textarea></label>
+      <label class="f" for="re2">Difficultés rencontrées et besoins<textarea id="re2" maxlength="1200">${esc(r?.difficultes||"")}</textarea></label>
+      <label class="f" for="re3">Prévisions pour la semaine prochaine<textarea id="re3" maxlength="1200">${esc(r?.prevu||"")}</textarea></label>
+      ${chef ? `<label class="f" for="re4">Synthèse des rapports de mon équipe <span class="hint">${deposes.length}/${equipe.length} membre(s) ont déposé cette semaine</span><textarea id="re4" maxlength="2000" placeholder="Points saillants, membres en difficulté, décisions à prendre.">${esc(r?.syntheseEquipe||"")}</textarea></label>` : ""}
+      <p class="small muted">Ce rapport sera examiné par ${esc(ex.lib)}.</p>
+      <div class="row"><button class="btn primary" type="submit">${r?"Mettre à jour et soumettre":"Soumettre mon rapport"}</button></div></form>`}
+      ${anciens.length?`<div class="card"><h3>Mes rapports précédents</h3><div class="plist">${anciens.map(x=>`<div class="prow"><a href="#" data-re="${esc(x.id)}">${esc(semLib(x.semaine))}</a><span class="row">${statutRE(x)==="À compléter"?`<button class="btn sm primary" data-resem="${esc(x.semaine)}">Compléter</button>`:""}${pillRE(x)}</span></div>`).join("")}</div></div>`:""}`;
   }
-  if (sub==="rapports"){
-    const E = sup ? equipeActive() : equipeActive().filter(c=>(c.commissions||[]).some(k=>mesComsResp().includes(k)));
-    const etat = w => E.map(c=>{ const ok = S.rapportsEquipe.some(r=>r.email===c.em && r.semaine===w); return `<span class="pill ${ok?"ok":"bad"}">${ok?"✓":"✗"} ${esc(c.nom)}</span>`; }).join(" ");
-    const L = S.rapportsEquipe.filter(r=>E.some(c=>c.em===r.email)).sort((a,b)=>(String(b.semaine)+String(b.majLe)).localeCompare(String(a.semaine)+String(a.majLe))).slice(0,40);
-    const manq = E.filter(c=>!S.rapportsEquipe.some(r=>r.email===c.em && r.semaine===prec));
-    body = `${prec < debutRE() ? `<div class="banner">Le rapport hebdomadaire des responsables est exigé à partir de la ${esc(semLib(debutRE()))}. Les semaines précédentes ne comptent pas dans l'implication.</div>` : ""}<div class="kpis">${kpi(`${E.length-manq.length} / ${E.length}`,`rapports déposés · ${semLib(prec).replace("semaine du","sem. du")}`,"g")}${kpi(manq.length,"rapports manquants",manq.length?"bad":"g")}</div>
-      <div class="card"><h3>Dépôts</h3><p class="small muted">Semaine en cours (${esc(semLib(sem))})</p><div class="row">${etat(sem) || '<span class="small muted">Aucun responsable.</span>'}</div><p class="small muted">Semaine précédente</p><div class="row">${etat(prec)}</div></div>
-      <div class="card"><h3>Derniers rapports</h3>${L.map(r=>`<details><summary><b>${esc(r.nom)}</b> <span class="small muted">· ${esc(semLib(r.semaine))}</span></summary><p class="small"><b>Fait :</b> ${esc(r.fait)}</p>${r.difficultes?`<p class="small"><b>Difficultés :</b> ${esc(r.difficultes)}</p>`:""}${r.prevu?`<p class="small"><b>Prévu :</b> ${esc(r.prevu)}</p>`:""}</details>`).join("") || '<div class="empty">Aucun rapport déposé pour l\'instant.</div>'}</div>`;
+  if (sub==="examiner"){
+    const L = aExaminer().sort((a,b)=>String(a.semaine).localeCompare(String(b.semaine)));
+    const vus = S.rapportsEquipe.filter(r=>jExamine(r) && statutRE(r)!=="Soumis").sort((a,b)=>String(b.revue?.le||"").localeCompare(String(a.revue?.le||""))).slice(0,12);
+    body = `<p class="small muted">${presidence() ? "Rapports du Secrétariat général, qui vous rend compte directement." : aRole("secretaire") ? "Rapports des responsables (et des membres sans responsable de commission)." : "Rapports des membres de votre commission."} Validez, ou retournez « À compléter » avec un commentaire précis.</p>
+      ${aRole("secretaire") && !presidence() ? `<div class="banner">Après examen, rédigez la <a href="#synthese">synthèse hebdomadaire</a> pour la Présidence.</div>` : ""}
+      <div class="card"><h3>En attente d'examen (${L.length})</h3>${L.length?`<div class="plist">${L.map(r=>`<div class="prow"><span><a href="#" data-re="${esc(r.id)}"><b>${esc(r.nom)}</b></a><br><span class="small muted">${esc(NIV_LIB[niveauDe(S.comptes[r.email])])} · ${esc(semLib(r.semaine))}</span></span><button class="btn sm primary" data-re="${esc(r.id)}">Examiner</button></div>`).join("")}</div>`:`<div class="empty">Aucun rapport en attente.</div>`}</div>
+      ${vus.length?`<div class="card"><h3>Examinés récemment</h3><div class="plist">${vus.map(r=>`<div class="prow"><span><a href="#" data-re="${esc(r.id)}">${esc(r.nom)}</a> <span class="small muted">· ${esc(semLib(r.semaine))}</span></span>${pillRE(r)}</div>`).join("")}</div></div>`:""}`;
   }
-  if (sub==="implication"){
-    const ym = S.impM ||= moisCourant();
-    const E = sup ? equipeActive() : (moi ? [{em:S.email, ...compte()}] : []);
-    const L = E.map(c=>({c, s:scoreImplication(c.em, ym)})).sort((a,b)=>(b.s.global??-1)-(a.s.global??-1));
-    const avec = L.filter(x=>x.s.global!=null), moy = avec.length ? avec.reduce((a,x)=>a+x.s.global,0)/avec.length : null;
-    const cell = (v,a,b) => `<td class="r">${v==null?'<span class="muted">—</span>':`${pct(v)}<br><span class="small muted">${String(a).replace(".",",")}/${b}</span>`}</td>`;
-    body = `<div class="filters"><select id="impM" aria-label="Mois">${opts(derniersMois(8).map(m=>[m, moisLibelle(m)]), ym)}</select><span></span></div>
-      ${sup?`<div class="kpis">${kpi(pct(moy),"implication moyenne")}${kpi(avec.filter(x=>x.s.global>=.6).length,"impliqués (60 % et plus)","g")}${kpi(avec.filter(x=>x.s.global<.4).length,"en alerte (moins de 40 %)",avec.some(x=>x.s.global<.4)?"bad":"g")}${kpi(L.length-avec.length,"sans données ce mois")}</div>`:""}
-      <div class="tablewrap"><table><thead><tr>${sup?"<th>#</th>":""}<th>Responsable</th><th class="r">Tâches à temps</th><th class="r">Présence</th><th class="r">Rapports</th><th class="r">Score</th><th>Niveau</th></tr></thead><tbody>
-      ${L.map((x,i)=>{ const n = niveauImp(x.s.global); return `<tr>${sup?`<td class="small muted">${x.s.global==null?"":i+1}</td>`:""}<td><b>${esc(x.c.nom)}</b><br><span class="small muted">${esc((x.c.fonctions||[]).map(titreFonction).join(", ") || ROLES[x.c.role]?.l || "")}</span></td>${cell(x.s.taches,x.s.n.tv,x.s.n.tn)}${cell(x.s.presence,x.s.n.pv,x.s.n.pn)}${cell(x.s.rapports,x.s.n.rv,x.s.n.rn)}<td class="r"><b>${pct(x.s.global)}</b></td><td><span class="pill ${n.c}">${n.l}</span></td></tr>`; }).join("") || `<tr><td colspan="7"><div class="empty">Aucun responsable.</div></td></tr>`}
-      </tbody></table></div>
-      <details class="card"><summary>Comment le score est calculé</summary><div class="small">
-      <p><b>Tâches à temps (50 %)</b> : tâches personnelles dont l'échéance tombe dans le mois. Terminée à temps = 1 point, terminée en retard = 0,5, non terminée = 0. Les tâches confiées à une équipe entière ne comptent pas.</p>
-      <p><b>Présence (30 %)</b> : réunions du mois où la personne était convoquée et pointée. Présent = 1, excusé = 0,5, absent = 0.</p>
-      <p><b>Rapports (20 %)</b> : semaines écoulées du mois où le rapport hebdomadaire a été déposé.</p>
-      <p>Un critère sans données est retiré du calcul. Niveaux : 80 % et plus très impliqué, 60 à 79 % impliqué, 40 à 59 % à relancer, moins de 40 % alerte.</p></div></details>`;
+  if (sub==="activites"){
+    const aFaire = mesRAaFaire(), aEx = raAExaminer();
+    const tous = (gouvSup()||presidence()) ? S.rapportsActivite.slice() : S.rapportsActivite.filter(r=>(r.auteurs||[]).includes(S.email));
+    tous.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+    const sansRapport = (gouvSup()||presidence()) ? activitesPassees().filter(e=>!raDe(e.id)) : [];
+    body = `<p class="small muted">Après chaque activité de la communauté, ses responsables (« chargés d'organisation ») rendent un rapport d'activité. Il est contrôlé par le Secrétariat général, puis validé par la Présidence.</p>
+      ${aFaire.length?`<div class="card"><h3>Mes rapports d'activité à rédiger (${aFaire.length})</h3><div class="plist">${aFaire.map(e=>`<div class="prow"><span><b>${esc(e.titre)}</b><br><span class="small muted">${esc(dFR(e.date))}${raDe(e.id)?.statut==="À compléter"?` · à compléter : ${esc(raDe(e.id).retour?.obs||"")}`:""}</span></span><button class="btn sm primary" data-raf="${esc(e.id)}">Rédiger</button></div>`).join("")}</div></div>`:""}
+      ${aEx.length?`<div class="card"><h3>${presidence()?"À valider":"À contrôler"} (${aEx.length})</h3><div class="plist">${aEx.map(r=>`<div class="prow"><span><a href="#" data-ra="${esc(r.id)}"><b>${esc(r.titre)}</b></a><br><span class="small muted">${esc(dFR(r.date))} · ${esc(r.auteurNom||"")}</span></span>${pillRE(r)}</div>`).join("")}</div></div>`:""}
+      ${sansRapport.length?`<div class="card"><h3>Activités passées sans rapport (${sansRapport.length})</h3><div class="plist">${sansRapport.slice(0,15).map(e=>`<div class="prow"><span><b>${esc(e.titre)}</b><br><span class="small muted">${esc(dFR(e.date))} · ${esc((e.intervenants||[]).map(nomDe).join(", "))}</span></span><span class="pill bad">Manquant</span></div>`).join("")}</div></div>`:""}
+      <div class="card"><h3>Rapports d'activité</h3>${tous.length?`<div class="tablewrap"><table><thead><tr><th>Date</th><th>Activité</th><th>Rédigé par</th><th class="r">Participants</th><th>Objectifs</th><th>Statut</th></tr></thead><tbody>${tous.map(r=>`<tr class="click" data-ra="${esc(r.id)}"><td>${esc(dFR(r.date))}</td><td><b>${esc(r.titre)}</b></td><td>${esc(r.auteurNom||"")}</td><td class="r">${esc(r.participants??"—")}</td><td>${esc(r.objectifs||"")}</td><td>${pillRE(r)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Aucun rapport d'activité pour l'instant.</div>`}</div>`;
   }
-  return `<h2>Espace responsables</h2><p class="small muted">Rapport hebdomadaire de chaque responsable et suivi de l'implication (tâches, réunions, rapports).</p>
-    <div class="subtabs" role="group" aria-label="Espace responsables">${onglets.map(([k,l])=>`<button data-esub="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>${body}`;
+  if (sub==="suivi"){
+    const E = (gouvSup()||presidence()) ? equipeActive() : equipeActive().filter(c=>(c.commissions||[]).some(k=>mesComsResp().includes(k)));
+    const sems = [0,1,2,3].map(i=>addJ(sem,-7*i)).filter(s=>s>=debutRE() || s===sem);
+    const cel = (em, s) => { const r = S.rapportsEquipe.find(x=>x.email===em && x.semaine===s); if (!r) return s===sem ? '<span class="pill mute">—</span>' : '<span class="pill bad">Manquant</span>'; return pillRE(r); };
+    const groupes = [...new Set(E.flatMap(c=>(c.commissions||[]).length?c.commissions:["Bureau"]))];
+    const manq = E.filter(c=>prec>=debutRE() && !S.rapportsEquipe.some(r=>r.email===c.em && r.semaine===prec));
+    body = `<div class="kpis">${kpi(`${E.length-manq.length} / ${E.length}`,"rapports déposés la semaine dernière","g")}${kpi(S.rapportsEquipe.filter(r=>r.semaine===prec && statutRE(r)==="Validé").length,"validés la semaine dernière")}${kpi(S.rapportsEquipe.filter(r=>statutRE(r)==="À compléter").length,"à compléter", "warn")}${kpi(manq.length,"manquants", manq.length?"bad":"g")}</div>
+      ${groupes.map(g=>{ const M = E.filter(c=>((c.commissions||[]).length?c.commissions:["Bureau"]).includes(g)); return `<div class="card"><h3>${esc(g==="Bureau"?"Bureau":comCourt(g))}</h3><div class="tablewrap"><table><thead><tr><th>Membre</th><th>Niveau</th>${sems.map(s=>`<th>${esc(parseD(s).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}))}</th>`).join("")}</tr></thead><tbody>${M.map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td class="small">${esc(NIV_LIB[niveauDe(c)])}</td>${sems.map(s=>`<td>${cel(c.em,s)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`; }).join("")}`;
+  }
+  if (sub==="implication") body = vImplication();
+  return `<div class="pagehead-in"><h2>Rapports et redevabilité</h2><p class="small muted">Chaque membre rend compte à son responsable, chaque responsable au Secrétariat général, et le Secrétariat général à la Présidence.</p></div>
+    <div class="subtabs" role="group" aria-label="Rapports">${ongl.map(([k,l])=>`<button data-esub="${k}" aria-pressed="${sub===k}">${esc(l)}</button>`).join("")}</div>${body}`;
+}
+function vImplication(){
+  const sup = gouvSup() || presidence(), moi = jeSuisEquipe();
+  const ym = S.impM ||= moisCourant();
+  const E = sup ? equipeActive() : (moi ? [{em:S.email, ...compte()}] : []);
+  const L = E.map(c=>({c, s:scoreImplication(c.em, ym)})).sort((a,b)=>(b.s.global??-1)-(a.s.global??-1));
+  const avec = L.filter(x=>x.s.global!=null), moy = avec.length ? avec.reduce((a,x)=>a+x.s.global,0)/avec.length : null;
+  const cell = (v,a,b) => `<td class="r">${v==null?'<span class="muted">—</span>':`${pct(v)}<br><span class="small muted">${String(a).replace(".",",")}/${b}</span>`}</td>`;
+  return `<div class="filters"><select id="impM" aria-label="Mois">${opts(derniersMois(8).map(m=>[m, moisLibelle(m)]), ym)}</select><span></span></div>
+    ${sup?`<div class="kpis">${kpi(pct(moy),"implication moyenne")}${kpi(avec.filter(x=>x.s.global>=.6).length,"impliqués (60 % et plus)","g")}${kpi(avec.filter(x=>x.s.global<.4).length,"en alerte (moins de 40 %)",avec.some(x=>x.s.global<.4)?"bad":"g")}${kpi(L.length-avec.length,"sans données ce mois")}</div>`:""}
+    <div class="tablewrap"><table><thead><tr>${sup?"<th>#</th>":""}<th>Membre</th><th class="r">Tâches à temps</th><th class="r">Présence</th><th class="r">Rapports</th><th class="r">Score</th><th>Niveau</th></tr></thead><tbody>
+    ${L.map((x,i)=>{ const n = niveauImp(x.s.global); return `<tr>${sup?`<td class="small muted">${x.s.global==null?"":i+1}</td>`:""}<td><b>${esc(x.c.nom)}</b><br><span class="small muted">${esc(NIV_LIB[niveauDe(x.c)])}</span></td>${cell(x.s.taches,x.s.n.tv,x.s.n.tn)}${cell(x.s.presence,x.s.n.pv,x.s.n.pn)}${cell(x.s.rapports,x.s.n.rv,x.s.n.rn)}<td class="r"><b>${x.s.global==null?"—":pct(x.s.global)}</b></td><td><span class="pill ${n.c}">${esc(n.l)}</span></td></tr>`; }).join("") || `<tr><td colspan="7"><div class="empty">Aucune donnée.</div></td></tr>`}
+    </tbody></table></div>
+    <details class="card"><summary>Comment le score est calculé</summary><div class="small">
+    <p><b>Tâches à temps (50 %)</b> : tâches personnelles dont l'échéance tombe dans le mois. Terminée à temps = 1, en retard = 0,5, non terminée = 0.</p>
+    <p><b>Présence (30 %)</b> : réunions du mois où la personne était convoquée et pointée. Présent = 1, excusé = 0,5, absent = 0.</p>
+    <p><b>Rapports (20 %)</b> : semaines écoulées du mois où le rapport hebdomadaire a été déposé.</p>
+    <p>Un critère sans données est retiré du calcul. 80 % et plus : très impliqué · 60 à 79 % : impliqué · 40 à 59 % : à relancer · moins de 40 % : alerte.</p></div></details>`;
+}
+function rapportREHTML(r){
+  return `<div class="rep"><h4>Activités réalisées et résultats</h4><p>${esc(r.fait||"—")}</p>${r.difficultes?`<h4>Difficultés et besoins</h4><p>${esc(r.difficultes)}</p>`:""}${r.prevu?`<h4>Prévisions</h4><p>${esc(r.prevu)}</p>`:""}${r.syntheseEquipe?`<h4>Synthèse de l'équipe</h4><p>${esc(r.syntheseEquipe)}</p>`:""}
+    ${r.revue && statutRE(r)!=="Soumis"?`<div class="quote"><b>${esc(r.revue.decision||statutRE(r))}</b> par ${esc(r.revue.par)} (${esc(r.revue.fonction||"")}) le ${new Date(r.revue.le).toLocaleDateString("fr-FR")}${r.revue.commentaire?` : ${esc(r.revue.commentaire)}`:""}</div>`:""}</div>`;
+}
+function ficheRE(id){
+  const r = S.rapportsEquipe.find(x=>x.id===id); if (!r) return;
+  const peut = jExamine(r) && statutRE(r)==="Soumis";
+  openSheet(`<div class="spread"><div><h2>${esc(r.nom)}</h2><p class="small muted">${esc(NIV_LIB[niveauDe(S.comptes[r.email])])} · ${esc(semLib(r.semaine))} · examiné par ${esc(examinateursDe(r).lib)}</p></div>${pillRE(r)}</div>
+    ${rapportREHTML(r)}
+    ${peut?`<label class="f" for="rv_c">Commentaire (obligatoire pour « À compléter »)<textarea id="rv_c" maxlength="800"></textarea></label>
+    <div class="row"><button class="btn vert" id="rv_ok">Valider le rapport</button><button class="btn danger" id="rv_ko">À compléter</button><button class="btn ghost" data-close>Fermer</button></div>`:`<div class="row">${r.email===S.email && statutRE(r)==="À compléter"?`<button class="btn primary" id="rv_ed">Compléter ce rapport</button>`:""}<button class="btn ghost" data-close>Fermer</button></div>`}
+    ${(r.historique||[]).length?`<details class="card"><summary>Historique</summary>${histoHTML(r.historique)}</details>`:""}`);
+  const dec = async st => {
+    const cm = $("#rv_c").value.trim(); if (st==="À compléter" && cm.length<5) return toast("Précisez ce qui doit être complété.");
+    const revue = {par:compte().nom, fonction:fonctionDe(role()), le:nowISO(), commentaire:cm, decision:st};
+    if (await write(()=>S.db.doc("rapports_equipe/"+r.id).update({statut:st, revue, historique:ajoute(r.historique, trace(st==="Validé"?"Rapport validé":"Rapport retourné à compléter", st, cm))}), st==="Validé"?"Rapport validé":"Rapport retourné")){
+      log("rapport_equipe", `Votre rapport (${semLib(r.semaine)}) : ${st.toLowerCase()}${cm?` · ${cm}`:""}`, ["e:"+r.email]); closeSheet(); }
+  };
+  $("#rv_ed") && ($("#rv_ed").onclick = () => { S.reSem = r.semaine; S.sub.equipe = "rapport"; closeSheet(); location.hash = "equipe"; render(); });
+  $("#rv_ok") && ($("#rv_ok").onclick = () => dec("Validé"));
+  $("#rv_ko") && ($("#rv_ko").onclick = () => dec("À compléter"));
+}
+function formRapportActivite(id){
+  const e = S.programme.find(x=>x.id===id); if (!e) return;
+  const r = raDe(id) || {};
+  const lienOk = v => /^https?:\/\//i.test(String(v||""));
+  openSheet(`<h2>Rapport d'activité</h2><p class="small muted">${esc(e.titre)} · ${esc(dFR(e.date))}${e.lieu?` · ${esc(e.lieu)}`:""}</p>
+    ${r.statut==="À compléter"?`<div class="banner">À compléter (${esc(r.retour?.par||"")}) : ${esc(r.retour?.obs||"")}</div>`:""}
+    <form id="raf" class="form">
+      <div class="g2"><label class="f" for="ra_p">Nombre de participants<input type="number" id="ra_p" min="0" max="5000" value="${esc(r.participants??"")}"></label>
+      <label class="f" for="ra_o">Objectifs<select id="ra_o">${opts(["Atteints","Partiellement atteints","Non atteints"], r.objectifs||"", "Choisir…")}</select></label></div>
+      <label class="f" for="ra_d">Déroulement de l'activité<textarea id="ra_d" maxlength="2500" placeholder="Programme réalisé, intervenants, temps forts.">${esc(r.deroulement||"")}</textarea></label>
+      <label class="f" for="ra_f">Points forts<textarea id="ra_f" maxlength="1200">${esc(r.pointsForts||"")}</textarea></label>
+      <label class="f" for="ra_df">Difficultés rencontrées<textarea id="ra_df" maxlength="1200">${esc(r.difficultes||"")}</textarea></label>
+      <div class="g2"><label class="f" for="ra_m">Dépenses engagées (FCFA)<input type="number" id="ra_m" min="0" step="25" value="${esc(r.depenses??"")}"><span class="hint">Montant déclaré : la caisse reste la seule source des sorties d'argent.</span></label>
+      <label class="f" for="ra_md">Détail des dépenses<input type="text" id="ra_md" maxlength="300" value="${esc(r.detailDepenses||"")}"></label></div>
+      <label class="f" for="ra_r">Recommandations pour la prochaine fois<textarea id="ra_r" maxlength="1200">${esc(r.recommandations||"")}</textarea></label>
+      <label class="f" for="ra_l">Photos ou documents (lien Google Drive, facultatif)<input type="url" id="ra_l" maxlength="400" value="${esc(r.lien||"")}" placeholder="https://drive.google.com/…"></label>
+      <div class="row"><button class="btn primary" type="submit">Soumettre au Secrétariat général</button><button class="btn ghost" type="button" data-close>Annuler</button></div>
+    </form>`);
+  $("#raf").onsubmit = async ev => {
+    ev.preventDefault();
+    const d = {participants:$("#ra_p").value===""?null:Math.max(0, Math.round(Number($("#ra_p").value))||0), objectifs:$("#ra_o").value, deroulement:$("#ra_d").value.trim(), pointsForts:$("#ra_f").value.trim(), difficultes:$("#ra_df").value.trim(), depenses:Math.max(0, Math.round(Number($("#ra_m").value))||0), detailDepenses:$("#ra_md").value.trim(), recommandations:$("#ra_r").value.trim(), lien:$("#ra_l").value.trim()};
+    if (d.participants==null) return toast("Indiquez le nombre de participants.");
+    if (!d.objectifs) return toast("Indiquez si les objectifs sont atteints.");
+    if (d.deroulement.length<20) return toast("Décrivez le déroulement de l'activité.");
+    if (d.lien && !/^https?:\/\//i.test(d.lien)) return toast("Le lien doit commencer par https://");
+    /* Lire le document du serveur : il peut exister sans être visible (personne ajoutée après coup) ; ne jamais l'écraser à l'aveugle */
+    let base = r; try { const x = await S.db.doc("rapports_activite/"+id).get(); if (x.exists) base = x.data(); } catch(err){}
+    if (base.statut && !["Soumis","À compléter"].includes(base.statut)) return toast(`Ce rapport est déjà ${base.statut.toLowerCase()} : il ne se modifie plus.`);
+    const data = {...base, ...d, programme:id, titre:e.titre, date:e.date, auteurs:[...new Set([...(base.auteurs||[]), ...(e.intervenants||[])])], auteurEmail:base.auteurEmail||S.email, auteurNom:base.auteurNom||compte().nom, modifiePar:compte().nom, statut:"Soumis", retour:null, majLe:nowISO(), creeLe:base.creeLe||nowISO(), historique:ajoute(base.historique, trace(base.statut?"Rapport complété et soumis à nouveau":"Rapport soumis","Soumis"))};
+    delete data.id;
+    if (await write(()=>S.db.doc("rapports_activite/"+id).set(data), "Rapport d'activité soumis")){ log("rapport_activite", `Rapport d'activité : ${e.titre} (${dFR(e.date)})`, ["secretaire"]); closeSheet(); }
+  };
+}
+function ficheRA(id){
+  const r = raDe(id); if (!r) return;
+  const sg = aRole("secretaire") && !presidence() && r.statut==="Soumis", pr = presidence() && ["Soumis","Contrôlé"].includes(r.statut);
+  const auteur = (r.auteurs||[]).includes(S.email) && ["Soumis","À compléter"].includes(r.statut);
+  const sec = (t, v) => v ? `<h4>${t}</h4><p>${esc(v)}</p>` : "";
+  openSheet(`<div class="spread"><div><h2>${esc(r.titre)}</h2><p class="small muted">Rapport d'activité · ${esc(dFR(r.date))} · rédigé par ${esc(r.auteurNom||"")}</p></div>${pillRE(r)}</div>
+    <div class="kpis">${kpi(esc(r.participants??"—"),"participants","g")}${kpi(esc(r.objectifs||"—"),"objectifs")}${kpi(esc(F(Number(r.depenses)||0))+" F","dépenses déclarées")}</div>
+    <div class="rep">${sec("Déroulement", r.deroulement)}${sec("Points forts", r.pointsForts)}${sec("Difficultés", r.difficultes)}${sec("Détail des dépenses", r.detailDepenses)}${sec("Recommandations", r.recommandations)}${/^https?:\/\//i.test(String(r.lien||""))?`<p><a href="${esc(urlSure(r.lien))}" target="_blank" rel="noopener">Photos et documents</a></p>`:""}</div>
+    ${r.controle?`<div class="quote">Contrôle du Secrétariat général : ${esc(r.controle.par)} le ${new Date(r.controle.le).toLocaleDateString("fr-FR")}${r.controle.obs?` · ${esc(r.controle.obs)}`:""}</div>`:""}
+    ${r.statut==="À compléter" && r.retour?`<div class="banner">Retourné à compléter par ${esc(r.retour.par)} (${esc(r.retour.niveau||"")}) le ${new Date(r.retour.le).toLocaleDateString("fr-FR")} : ${esc(r.retour.obs||"")}</div>`:""}
+    ${r.validation && r.statut==="Validé"?`<div class="quote">Validé par la Présidence le ${new Date(r.validation.le).toLocaleDateString("fr-FR")}${r.validation.obs?` · ${esc(r.validation.obs)}`:""}</div>`:""}
+    ${sg||pr?`<label class="f" for="ra_obs">Observation${sg?" (obligatoire pour « À compléter »)":""}<textarea id="ra_obs" maxlength="800"></textarea></label>`:""}
+    <div class="row">${sg?`<button class="btn vert" id="ra_ctl">Contrôlé</button><button class="btn danger" id="ra_ko">À compléter</button>`:""}${pr?`<button class="btn vert" id="ra_val">Valider</button><button class="btn danger" id="ra_ko">À compléter</button>`:""}${auteur?`<button class="btn" id="ra_ed">Modifier</button>`:""}<button class="btn ghost" data-close>Fermer</button></div>`);
+  const maj = async (st, cle, lib) => {
+    const o = ($("#ra_obs")?.value||"").trim(); if (st==="À compléter" && o.length<5) return toast("Précisez ce qui doit être complété.");
+    const sig = {par:compte().nom, le:nowISO(), obs:o, ...(cle==="retour" ? {niveau: presidence() ? "Présidence" : "Secrétariat général"} : {})};
+    if (await write(()=>S.db.doc("rapports_activite/"+id).update({statut:st, [cle]:sig, historique:ajoute(r.historique, trace(lib, st, o))}), lib)){ log("rapport_activite", `${r.titre} : ${lib.toLowerCase()}${o?` · ${o}`:""}`, (r.auteurs||[]).map(x=>"e:"+x).concat(st==="Contrôlé"?["president"]:[])); closeSheet(); }
+  };
+  $("#ra_ctl") && ($("#ra_ctl").onclick = () => maj("Contrôlé","controle","Rapport contrôlé"));
+  $("#ra_val") && ($("#ra_val").onclick = () => maj("Validé","validation","Rapport validé"));
+  $("#ra_ko") && ($("#ra_ko").onclick = () => maj("À compléter", "retour", "Rapport retourné à compléter"));
+  $("#ra_ed") && ($("#ra_ed").onclick = () => formRapportActivite(id));
 }
 function bindEquipe(){
-  $("#main").querySelectorAll("[data-esub]").forEach(b => b.onclick = () => { S.sub.equipe = b.dataset.esub; render(); });
+  const m = $("#main");
+  m.querySelectorAll("[data-esub]").forEach(b => b.onclick = () => { S.sub.equipe = b.dataset.esub; render(); });
+  m.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.preventDefault(); ficheRE(b.dataset.re); });
+  m.querySelectorAll("[data-ra]").forEach(b => b.onclick = e => { e.preventDefault(); ficheRA(b.dataset.ra); });
+  m.querySelectorAll("[data-raf]").forEach(b => b.onclick = () => formRapportActivite(b.dataset.raf));
+  m.querySelectorAll("[data-resem]").forEach(b => b.onclick = () => { S.reSem = b.dataset.resem; S.sub.equipe = "rapport"; render(); scrollTo(0,0); });
   $("#impM") && ($("#impM").onchange = e => { S.impM = e.target.value; render(); });
   $("#ref") && ($("#ref").onsubmit = async e => {
     e.preventDefault();
-    const c = compte(), sem = semCourante(), ex = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===sem), fait = $("#re1").value.trim();
-    if (fait.length < 15) return toast("Décrivez ce que vous avez fait cette semaine.");
-    const data = {email:S.email, nom:c.nom, semaine:sem, commissions:c.commissions||[], fait, difficultes:$("#re2").value.trim(), prevu:$("#re3").value.trim(), creeLe:ex?.creeLe||nowISO(), majLe:nowISO()};
-    if (await write(()=>S.db.doc("rapports_equipe/"+reId(S.email, sem)).set(data), "Rapport enregistré")){ if (!ex) log("rapport_equipe", `Rapport hebdomadaire de ${c.nom} déposé (${semLib(sem)})`, ["secretaire"]); render(); }
+    const c = compte(), sem = $("#ref").dataset.sem || semCourante(), ex = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===sem), fait = $("#re1").value.trim();
+    if (fait.length < 15) return toast("Décrivez les activités réalisées cette semaine.");
+    if (ex && statutRE(ex)==="Validé") return toast("Ce rapport est déjà validé.");
+    const data = {email:S.email, nom:c.nom, semaine:sem, commissions:c.commissions||[], fait, difficultes:$("#re2").value.trim(), prevu:$("#re3").value.trim(), statut:"Soumis", creeLe:ex?.creeLe||nowISO(), majLe:nowISO(), historique:ajoute(ex?.historique, trace(ex?(statutRE(ex)==="À compléter"?"Rapport complété et soumis à nouveau":"Rapport mis à jour"):"Rapport soumis","Soumis"))};
+    if ($("#re4")) data.syntheseEquipe = $("#re4").value.trim();
+    if (ex?.revue) data.revue = ex.revue;
+    const exm = examinateursDe(data);
+    if (await write(()=>S.db.doc("rapports_equipe/"+reId(S.email, sem)).set(data), "Rapport soumis")){ S.reSem = "";
+      log("rapport_equipe", `Rapport hebdomadaire de ${c.nom} à examiner (${semLib(sem)})`, exm.qui==="president" ? ["president"] : exm.qui==="sg" ? ["secretaire"] : (exm.ems||[]).map(x=>"e:"+x)); render(); }
   });
 }
 function blocEquipe(){
-  if (!jeSuisEquipe()) return "";
-  const sem = semCourante(), ok = S.rapportsEquipe.some(r=>r.email===S.email && r.semaine===sem), s = scoreImplication(S.email, moisCourant()), n = niveauImp(s.global);
-  return `<div class="card"><div class="spread"><h3>Mon implication · ${esc(moisLibelle(moisCourant()))}</h3><span class="pill ${n.c}">${s.global==null?"—":pct(s.global)} · ${n.l}</span></div>
-    <div class="prow"><span><b>${ok?"✅":"⬜"} Rapport de la semaine</b><br><span class="small muted">${ok?"Déposé":"À déposer avant dimanche soir"}</span></span><a class="btn sm ${ok?"ghost":"primary"}" href="#equipe" data-ego="rapport">${ok?"Voir":"Rédiger"}</a></div></div>`;
+  const moi = jeSuisEquipe(); if (!moi && !examinateur()) return "";
+  const sem = semCourante(), r = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===sem), s = moi ? scoreImplication(S.email, moisCourant()) : null, n = s ? niveauImp(s.global) : null;
+  const ae = aExaminer().length, ra = mesRAaFaire().length, rx = raAExaminer().length;
+  return `<div class="card"><div class="spread"><h3>Mes rapports</h3>${n?`<span class="pill ${n.c}">Implication ${s.global==null?"—":pct(s.global)} · ${esc(n.l)}</span>`:""}</div>
+    ${moi?`<div class="prow"><span><b>Rapport de la semaine</b><br><span class="small muted">${r?`${esc(statutRE(r))}${r.revue?.commentaire&&statutRE(r)==="À compléter"?` · ${esc(r.revue.commentaire)}`:""}`:"À soumettre avant dimanche soir"}</span></span><a class="btn sm ${r&&statutRE(r)!=="À compléter"?"ghost":"primary"}" href="#equipe" data-ego="rapport">${r?"Voir":"Rédiger"}</a></div>`:""}
+    ${mesACompleter().filter(x=>x.semaine!==sem).length?`<div class="prow"><span><b>${mesACompleter().filter(x=>x.semaine!==sem).length} rapport(s) précédent(s) à compléter</b><br><span class="small muted">Retourné(s) par votre examinateur</span></span><a class="btn sm primary" href="#equipe" data-ego="rapport">Compléter</a></div>`:""}
+    ${ae?`<div class="prow"><span><b>${ae} rapport(s) à examiner</b><br><span class="small muted">Validez ou retournez avec un commentaire</span></span><a class="btn sm primary" href="#equipe" data-ego="examiner">Examiner</a></div>`:""}
+    ${ra?`<div class="prow"><span><b>${ra} rapport(s) d'activité à rédiger</b><br><span class="small muted">Activités dont vous étiez responsable</span></span><a class="btn sm primary" href="#equipe" data-ego="activites">Rédiger</a></div>`:""}
+    ${rx?`<div class="prow"><span><b>${rx} rapport(s) d'activité à ${presidence()?"valider":"contrôler"}</b></span><a class="btn sm" href="#equipe" data-ego="activites">Ouvrir</a></div>`:""}
+    ${!moi && !ae && !ra && !rx ? `<div class="empty">Rien en attente.</div>` : ""}</div>`;
 }
 function alertesEquipe(){
   const A = [], r = role(), j = (parseD(today()).getDay()+6)%7, sem = semCourante();
-  if (jeSuisEquipe() && j>=4 && !S.rapportsEquipe.some(x=>x.email===S.email && x.semaine===sem)) A.push({niv:"warn", titre:"Rapport hebdomadaire à déposer", detail:semLib(sem), pour:[r], lien:"#equipe"});
-  if (gouvSup()){ const prec = addJ(sem,-7), manq = equipeActive().filter(c=>!S.rapportsEquipe.some(x=>x.email===c.em && x.semaine===prec)); if (manq.length && prec >= debutRE()) A.push({niv:"warn", titre:`${manq.length} responsable(s) sans rapport la semaine dernière`, detail:manq.slice(0,5).map(c=>c.nom).join(", "), pour:[r], lien:"#equipe"}); }
+  const mien = S.rapportsEquipe.find(x=>x.email===S.email && x.semaine===sem);
+  if (jeSuisEquipe() && j>=4 && !mien) A.push({niv:"warn", titre:"Rapport hebdomadaire à soumettre", detail:semLib(sem), pour:[r], lien:"#equipe"});
+  if (mesACompleter().length) A.push({niv:"bad", titre:`${mesACompleter().length} rapport(s) à compléter`, detail:mesACompleter().map(x=>x.revue?.commentaire||"").filter(Boolean).slice(0,2).join(" · "), pour:[r], lien:"#equipe"});
+  if (aExaminer().length) A.push({niv:"warn", titre:`${aExaminer().length} rapport(s) hebdomadaire(s) à examiner`, detail:aExaminer().slice(0,4).map(x=>x.nom).join(", "), pour:[r], lien:"#equipe"});
+  if (mesRAaFaire().length) A.push({niv:"warn", titre:`${mesRAaFaire().length} rapport(s) d'activité à rédiger`, detail:mesRAaFaire().slice(0,3).map(e=>e.titre).join(" · "), pour:[r], lien:"#equipe"});
+  if (gouvSup()){ const prec = addJ(sem,-7), manq = equipeActive().filter(c=>!S.rapportsEquipe.some(x=>x.email===c.em && x.semaine===prec)); if (manq.length && prec >= debutRE()) A.push({niv:"warn", titre:`${manq.length} membre(s) sans rapport la semaine dernière`, detail:manq.slice(0,5).map(c=>c.nom).join(", "), pour:[r], lien:"#equipe"}); }
   return A;
 }
+
 function abonnerEquipe(){
+  if (gouvSup() || presidence()) sub("rapports_activite","rapportsActivite", s => { S.rapportsActivite = rows(s); });
+  else sub("rapports_activite","rapportsActivite", s => { S.rapportsActivite = rows(s); }, S.db.collection("rapports_activite").where("auteurs","array-contains",S.email));
   const db = S.db, fusion = part => s => { S._re ||= {}; S._re[part] = rows(s); S.rapportsEquipe = [...new Map(Object.values(S._re).flat().map(x=>[x.id,x])).values()]; };
   if (gouvSup()) return sub("rapports_equipe","rapportsEquipe", s => { S.rapportsEquipe = rows(s); });
   sub("rapports_equipe","rapportsEquipe", fusion("moi"), db.collection("rapports_equipe").where("email","==",S.email));
@@ -4369,11 +4576,11 @@ function ficheProg(id){
       ${e.type==="tutorat"?`<dt>${specsDe(e).length>1?"Groupes":"Groupe"}</dt><dd>${esc(libSpecs(e))}</dd>`:""}
       ${e.type==="communaute"&&e.public?`<dt>Public</dt><dd>${esc(e.public)}</dd>`:""}
       <dt>${e.type==="tutorat"?"Tuteur(s)":"Intervenant(s)"}</dt><dd>${(e.intervenants||[]).map(nomDe).map(esc).join(", ")||"—"}</dd>
-      <dt>Lieu</dt><dd>${esc(e.mode||"")}${e.lieu?` · ${esc(e.lieu)}`:""}${e.lien?`<br><a href="${esc(e.lien)}" target="_blank" rel="noopener">Rejoindre / ouvrir le lien</a>`:""}</dd>
+      <dt>Lieu</dt><dd>${esc(e.mode||"")}${e.lieu?` · ${esc(e.lieu)}`:""}${e.lien?`<br><a href="${esc(urlSure(e.lien))}" target="_blank" rel="noopener">Rejoindre / ouvrir le lien</a>`:""}</dd>
       <dt>Programmé par</dt><dd>${esc(e.creeParNom||"")}</dd>
     </dl>
     ${e.description?`<div class="quote">${esc(e.description)}</div>`:""}
-    ${dem?`<div class="card"><h3>Demande du délégué</h3><p class="small"><b>${esc(dem.matiere)}</b> · ${esc(dem.delegueNom||"")}</p><p class="small">${esc(dem.besoin||"")}</p>${dem.lien?`<a class="small" href="${esc(dem.lien)}" target="_blank" rel="noopener">Document du cours</a>`:""}</div>`:""}
+    ${dem?`<div class="card"><h3>Demande du délégué</h3><p class="small"><b>${esc(dem.matiere)}</b> · ${esc(dem.delegueNom||"")}</p><p class="small">${esc(dem.besoin||"")}</p>${dem.lien?`<a class="small" href="${esc(urlSure(dem.lien))}" target="_blank" rel="noopener">Document du cours</a>`:""}</div>`:""}
     ${e.statut==="Annulée"&&e.motif?`<div class="banner">Annulée : ${esc(e.motif)}</div>`:""}
     ${se?`<div class="card"><h3>Pointage</h3><p class="small">${resume(se.presences)} · ${esc(se.validation?.statut||"Soumise")}</p></div>`:e.seanceId?`<p class="small muted">Séance pointée par ${esc(e.pointePar||"")}.</p>`:""}
     ${pt?`<div class="card"><h3>Pointage</h3><p class="small">${resume(pt.presences)} · par ${esc(pt.parNom||"")}</p></div>`:e.type==="tutorat"&&e.statut==="Tenue"&&!pt?`<p class="small muted">Séance pointée par ${esc(e.pointePar||"")}.</p>`:""}
@@ -4382,9 +4589,10 @@ function ficheProg(id){
       ${peutPointer(e) && passe && e.statut!=="Annulée"?`<button class="btn vert" id="pgPt">${e.statut==="Tenue"?"Modifier le pointage":"Pointer les présences"}</button>`:""}
       ${gere && e.statut!=="Annulée" && e.statut!=="Tenue"?`<button class="btn" id="pgEd">Modifier / reporter</button><button class="btn danger" id="pgAn">Annuler la séance</button>`:""}
       ${presidence() && e.statut!=="Tenue"?`<button class="btn ghost" id="pgDel">Supprimer</button>`:""}
-      <button class="btn ghost" id="pgCal">Ajouter à mon agenda</button><button class="btn ghost" data-close>Fermer</button></div>
+      ${e.type==="communaute" && passe && e.statut!=="Annulée" && ((e.intervenants||[]).includes(S.email) || raDe(e.id)) ? `<button class="btn" id="pgRA">${raDe(e.id) ? "Rapport d'activité" : "Rédiger le rapport d'activité"}</button>` : ""}<button class="btn ghost" id="pgCal">Ajouter à mon agenda</button><button class="btn ghost" data-close>Fermer</button></div>
     ${(e.historique||[]).length?`<details class="card"><summary>Historique (${e.historique.length})</summary>${histoHTML(e.historique)}</details>`:""}`);
   const on = (s, fn) => { const el = $(s); if (el) el.onclick = fn; };
+  on("#pgRA", () => raDe(e.id) && !((e.intervenants||[]).includes(S.email) && raDe(e.id).statut==="À compléter") ? ficheRA(e.id) : formRapportActivite(e.id));
   on("#pgCal", () => exporterIcs([e], "CVPB_"+normNom(e.titre).replace(/ /g,"_")));
   on("#pgEd", () => formProg(e.id));
   on("#pgPt", () => e.type==="academie" ? (se ? formSeance(se.id) : formSeance(null, {date:e.date, formation:e.formation, programme:e.id})) : e.type==="communaute" ? formPointageCom(e.id) : formPointageTut(e.id));

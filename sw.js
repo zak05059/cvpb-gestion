@@ -1,7 +1,7 @@
 /* Service worker CVPB Manager : fonctionne hors ligne et affiche les notifications. */
-const VERSION = "cvpb-v26";
+const VERSION = "cvpb-v28";
 const COQUILLE = ["./", "index.html", "app.js", "fb.js", "firebase-config.js", "manifest.webmanifest",
-  "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon.png", "badge-96.png", "nuit.css", "nuit.js"];
+  "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon.png", "badge-96.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(COQUILLE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
@@ -16,9 +16,20 @@ self.addEventListener("fetch", e => {
   const bibliotheque = u.hostname === "www.gstatic.com" || u.hostname.startsWith("fonts.");
   if (!memeOrigine && !bibliotheque) return;
   if (memeOrigine){
-    // Réseau d'abord (mises à jour immédiates), cache si hors ligne
-    e.respondWith(fetch(e.request, {cache:"no-store"}).then(r => { if (r.ok){ const c = r.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); } return r; })
-      .catch(() => caches.match(e.request, {ignoreSearch:true}).then(r => r || caches.match("index.html"))));
+    // Page d'accueil : réseau d'abord (3 s maximum), sinon la copie en cache ; pour recevoir vite les nouvelles versions
+    if (e.request.mode === "navigate" || u.pathname.endsWith("/") || u.pathname.endsWith("index.html")){
+      e.respondWith(new Promise(ok => {
+        let fini = false; const t = setTimeout(() => { if (!fini) caches.match("index.html").then(r => { if (r && !fini){ fini = true; ok(r); } }); }, 3000);
+        fetch(e.request, {cache:"no-store"}).then(r => { if (r.ok && (r.headers.get("content-type")||"").includes("text/html")){ const c = r.clone(); caches.open(VERSION).then(x => x.put("index.html", c)); } if (!fini){ fini = true; clearTimeout(t); ok(r); } })
+          .catch(() => caches.match("index.html").then(r => { if (!fini){ fini = true; ok(r || Response.error()); } }));
+      }));
+      return;
+    }
+    // Fichiers de l'application (versionnés par ?v=) : cache immédiat, mise à jour en arrière-plan
+    e.respondWith(caches.open(VERSION).then(x => x.match(e.request).then(r => {
+      const reseau = fetch(e.request).then(res => { if (res.ok) x.put(e.request, res.clone()); return res; }).catch(() => r || Response.error());
+      return r || reseau;
+    })));
   } else {
     // Bibliothèques Firebase et polices : cache d'abord
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const c = res.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); return res; })));
