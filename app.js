@@ -276,8 +276,23 @@ const dLong = s => s ? parseD(s).toLocaleDateString("fr-FR",{weekday:"short",day
 const pct = v => v==null ? "—" : Math.round(v*100)+" %";
 const nowISO = () => new Date().toISOString();
 function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove("show"),3200); }
-function openSheet(html){ $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open"); $("#sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet); const f=$("#sheet").querySelector("input,select,textarea"); f && f.focus(); }
-function closeSheet(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); }
+function openSheet(html){
+  if (!$("#overlay").classList.contains("open")) S.retourFocus = document.activeElement;
+  $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
+  $("#sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
+  const t = $("#sheet").querySelector("h2"); $("#overlay").setAttribute("aria-label", t ? t.textContent.trim() : "Panneau");
+  const f = $("#sheet").querySelector("input:not([type=hidden]),select,textarea") || $("#sheet").querySelector(".menu a,.actions button,a[href],button:not([data-close])") || $("#sheet").querySelector("button");
+  f && f.focus({preventScroll:true});
+}
+/* Clavier : Tab reste dans le panneau ouvert */
+addEventListener("keydown", e => {
+  if (e.key !== "Tab" || !$("#overlay").classList.contains("open")) return;
+  const L = [...$("#sheet").querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);
+  if (!L.length) return; const pr = L[0], de = L[L.length-1];
+  if (e.shiftKey && (document.activeElement===pr || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); de.focus(); }
+  else if (!e.shiftKey && (document.activeElement===de || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); pr.focus(); }
+});
+function closeSheet(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); ["#bMenu","#bFab","#fabDesk"].forEach(id => $(id) && $(id).setAttribute("aria-expanded","false")); const r = S.retourFocus, rid = r?.id; S.retourFocus = null; setTimeout(()=>{ const el = r && document.contains(r) ? r : (rid ? document.getElementById(rid) : null); el && el.focus({preventScroll:true}); }, 60); }
 $("#overlay").addEventListener("click", e => { if (e.target.id==="overlay") closeSheet(); });
 addEventListener("keydown", e => { if (e.key==="Escape" && $("#overlay").classList.contains("open")) closeSheet(); });
 const opts = (L, sel, ph) => (ph!=null?`<option value="">${esc(ph)}</option>`:"") + L.map(v => { const [val,lab] = Array.isArray(v)?v:[v,v]; return `<option value="${esc(val)}" ${String(val)===String(sel??"")?"selected":""}>${esc(lab)}</option>`; }).join("");
@@ -445,11 +460,11 @@ function rendu(){
   navigation(VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
-  main.innerHTML = (v==="accueil" ? heroAccueil() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
+  main.innerHTML = (v==="accueil" ? heroAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
   if (v==="notifications") marquerLu();
-  if (v==="accueil"){ bindEvs($("#main")); bindGouvCommun(); bindDeleguesCommun(); bindActivite(); $("#main").querySelectorAll("[data-ego]").forEach(a => a.addEventListener("click", () => { S.sub.equipe = a.dataset.ego; })); }
+  if (v==="accueil"){ $("#main").querySelectorAll("[data-jour-prog]").forEach(a => a.addEventListener("click", () => { S.pf.ref = a.dataset.jourProg; S.pf.vue = "semaine"; })); bindEvs($("#main")); bindGouvCommun(); bindDeleguesCommun(); bindActivite(); $("#main").querySelectorAll("[data-ego]").forEach(a => a.addEventListener("click", () => { S.sub.equipe = a.dataset.ego; })); }
   ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
   $("#main").querySelectorAll("[data-cons]").forEach(b => b.onclick = () => ficheConsigne(b.dataset.cons));
   if (!["suivi","synthese"].includes(v)){ $("#main").querySelectorAll("[data-rh]").forEach(b => b.onclick = e => { e.preventDefault(); ficheHebdo(b.dataset.rh); }); $("#main").querySelectorAll("[data-dos]").forEach(b => b.onclick = () => ficheDossier(b.dataset.dos)); $("#main").querySelectorAll("[data-syn]").forEach(b => b.onclick = () => ficheSynthese(b.dataset.syn)); }
@@ -2005,8 +2020,10 @@ function navigation(items, courant, principaux){
   const p3 = pr.slice(0,3);
   bn.innerHTML = p3.slice(0,2).map(lien).join("") + `<button type="button" class="fab" id="bFab" aria-label="Actions rapides">${ICO.nouveau}</button>` + (p3[2] ? lien(p3[2]) : "<span></span>")
     + `<button type="button" id="bMenu" ${p3.some(x=>x.id===courant)?"":'aria-current="page"'}>${ICO.menu}<span>Menu</span></button>`;
-  $("#bFab").onclick = () => actionsRapides();
+  $("#bFab").setAttribute("aria-expanded","false"); $("#bFab").onclick = () => { actionsRapides(); $("#bFab").setAttribute("aria-expanded","true"); };
+  $("#bMenu").setAttribute("aria-expanded","false");
   $("#bMenu").onclick = () => {
+    $("#bMenu").setAttribute("aria-expanded","true");
     openSheet(`<div class="spread"><h2>Menu</h2><button class="btn ghost" data-close>Fermer</button></div>
       ${G.map(([p,L])=>`<div class="mgrp"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
     volant();
@@ -2014,7 +2031,7 @@ function navigation(items, courant, principaux){
   };
   const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
   let fd = $("#fabDesk"); if (!fd){ fd = document.createElement("button"); fd.id = "fabDesk"; fd.type = "button"; fd.className = "fabdesk"; fd.setAttribute("aria-label", "Actions rapides"); fd.innerHTML = ICO.nouveau + "<span>Actions rapides</span>"; document.body.appendChild(fd); }
-  fd.onclick = () => document.body.classList.contains("menu-ouvert") ? closeSheet() : actionsRapides();
+  fd.setAttribute("aria-expanded","false"); fd.onclick = () => { if (document.body.classList.contains("menu-ouvert")) return closeSheet(); actionsRapides(); fd.setAttribute("aria-expanded","true"); };
 }
 /* Inclinaison 3D au survol (souris uniquement, coupée si l'appareil demande moins d'animations) */
 (() => {
@@ -3301,8 +3318,21 @@ function heroAccueil(sousTitre){
   const c = compte(), h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
   const prenom = String(c?.nom||"").trim().split(/\s+/)[0] || "";
   const date = new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-  return `<section class="hero"><img class="wm" src="icon-512.png" alt=""><div><p>${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p><h2>${salut}, ${esc(prenom)}</h2><p>${esc(sousTitre || ROLES[role()]?.l || "")}</p></div>
+  return `<section class="hero"><div class="hl"><span class="avatar xl" aria-hidden="true">${esc(initiales(c?.nom))}</span><div><p>${salut},</p><h2>${esc(c?.nom || prenom)}</h2><p class="role">${esc(sousTitre || ROLES[role()]?.l || "")} · ${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p></div></div>
     <button class="srch" type="button" data-rech><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Rechercher un étudiant, une formation, un rapport…</button></section>`;
+}
+/* Frise de la semaine (accueil) : un cercle par jour, coloré selon les séances programmées */
+function blocSemaine(){
+  try {
+    const l0 = lundiDe(today()), J = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"], auj = today();
+    const E = evenements().filter(e=>e.statut!=="Annulée" && (presidence() || lectureTotale() || meConcerne(e)));
+    const jours = Array.from({length:7}, (_,i)=>addJours(l0,i));
+    const cle = d => { const t = new Set(E.filter(e=>e.date===d).map(e=>e.type)); return t.has("academie") ? "aca" : t.has("tutorat") ? "tut" : t.size ? "com" : ""; };
+    const nb = E.filter(e=>e.date>=l0 && e.date<=jours[6]).length;
+    return `<section class="semaine-strip" aria-label="Cette semaine"><div class="spread"><h3>Cette semaine</h3><a class="btn ghost sm" href="#programme">${nb} séance${nb>1?"s":""} · Programme</a></div>
+      <div class="jours">${jours.map((d,i)=>{ const k = cle(d), n = E.filter(e=>e.date===d).length; return `<a href="#programme" class="jr ${k} ${d===auj?"auj":""}" data-jour-prog="${d}" aria-label="${esc(jourLong(d))} : ${n ? [...new Set(E.filter(e=>e.date===d).map(e=>TYPES_PROG[e.type]?.[0]||""))].map(t=>`${E.filter(e=>e.date===d && TYPES_PROG[e.type]?.[0]===t).length} ${t}`).join(", ") : "aucune séance"}"><small>${J[i]}</small><b>${parseD(d).getDate()}</b></a>`; }).join("")}</div>
+      <div class="leg"><span class="aca">Académie</span><span class="tut">Tutorat</span><span class="com">Communauté</span></div></section>`;
+  } catch(e){ console.error(e); return ""; }
 }
 function ringHTML(frac, centre, label, violet){
   /* v29 : indicateur en barre horizontale (chiffre, libellé, progression) ; même signature qu'avant */
