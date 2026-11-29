@@ -85,6 +85,40 @@ const pad = n => String(n).padStart(2,"0");
 const isoD = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
 const joursEntre = (a,b) => Math.round((parseD(b)-parseD(a))/86400000);
+const plusJours = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return isoD(d); };
+/* v35 · Échéancier personnel : chaque mensualité est due le jour anniversaire de l'inscription.
+   Rappel 7 jours avant ; à l'échéance, 7 jours de délai ; ensuite, fermeture de l'espace Académie proposée.
+   Les montants dus ne changent pas : seul le calendrier s'ajoute (mêmes mois, même mensualité). */
+const DELAI_RAPPEL = 7, DELAI_GRACE = 7;
+function echeancierEtu(s, L, P, mois, today, parMois, inscPayee, exoI){
+  const premiereInsc = L.filter(e=>e.nature===N_INSC).map(e=>e.date).filter(Boolean).sort()[0];
+  const ancre = s.dateInscription || premiereInsc || String(s.creeLe||"").slice(0,10);
+  if (!ancre || !mois.length) return null;
+  const source = s.dateInscription ? "date d'inscription de la fiche" : premiereInsc ? "premier paiement d'inscription" : "date de création de la fiche";
+  const jour = Number(ancre.slice(8,10)) || 1;
+  /* date à laquelle chaque mois a été entièrement couvert, en suivant les versements dans l'ordre */
+  const quand = {}; let cumul = 0, insc = 0, k = 0;
+  for (const e of L.filter(e=>e.nature===N_INSC||e.nature===N_COTI).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+    if (e.nature===N_INSC){ const avant = Math.max(0, insc - P.tshirt); insc += e.montant; cumul += Math.max(0, insc - P.tshirt) - avant; } else cumul += e.montant;
+    while (k < mois.length && cumul >= (k+1)*P.mensualite){ quand[mois[k].code] = e.date; k++; }
+  }
+  const liste = mois.map(m => {
+    const d = parseD(m.debut), dim = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+    const date = isoD(new Date(d.getFullYear(), d.getMonth(), Math.min(jour, dim))), limite = plusJours(date, DELAI_GRACE), rappel = plusJours(date, -DELAI_RAPPEL);
+    const paye = parMois[m.code]||0, reste = Math.max(0, P.mensualite - paye);
+    const etat = reste<=0 ? "paye" : today >= limite ? "impaye" : today >= date ? "delai" : today >= rappel ? "rappel" : "avenir";
+    const payeLe = quand[m.code] || null;
+    return {code:m.code, libelle:m.libelle, date, limite, rappel, paye, reste, etat, payeLe, retard: payeLe && payeLe > date ? joursEntre(date, payeLe) : 0};
+  });
+  const ouverts = liste.filter(x=>x.reste>0);
+  const cible = ouverts.find(x=>x.etat==="impaye") || ouverts.find(x=>x.etat==="delai") || ouverts.find(x=>x.etat==="rappel") || null;
+  const impayes = liste.filter(x=>x.etat==="impaye");
+  const inscReste = exoI ? 0 : Math.max(0, P.inscription - inscPayee);
+  /* le solde de l'inscription versera encore (inscription − T-shirt) aux mensualités : on ne le compte pas deux fois */
+  const surplusAVenir = exoI ? 0 : Math.max(0, P.inscription - Math.max(P.tshirt, inscPayee));
+  const duJour = inscReste + Math.max(0, liste.filter(x=>x.date<=today).reduce((a,x)=>a+x.reste,0) - surplusAVenir);
+  return {ancre, source, jour, liste, phase: cible ? cible.etat : null, cible, prochaine: ouverts[0]||null, duJour, impayes: impayes.length, montantImpaye: impayes.reduce((a,x)=>a+x.reste,0)};
+}
 const finMois = debut => { const d = parseD(debut); return isoD(new Date(d.getFullYear(), d.getMonth()+1, 0)); };
 const normNom = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const valide = e => e && e.statut !== "Annulée" && e.statut !== "Annulé";
@@ -146,7 +180,8 @@ function calculer(D, ref){
     const prochain = prochainM ? {code:prochainM.code, libelle:prochainM.libelle, paye:parMois[prochainM.code]||0, reste:P.mensualite-(parMois[prochainM.code]||0)} : null;
     const nbTranches = L.filter(e=>e.nature===N_COTI && e.montant < P.mensualite).length;
     const enEchelonnement = mois.some(m => { const v = parMois[m.code]||0; return v>0 && v<P.mensualite; }) || (inscPayee>0 && !inscOk);
-    etu[s.matricule] = {exoM, exoI, prochain, nbTranches, enEchelonnement, inscPayee, inscOk, tshirtVendu, imputation, cotiDirect, pool, parMois, avance, dueEchus, arriere, resteCourant, situation, niv, totalVerse: L.reduce((a,e)=>a+e.montant,0), versements: L};
+    const ech = concerne && !exoM ? echeancierEtu(s, L, P, mois, today, parMois, inscPayee, exoI) : null;
+    etu[s.matricule] = {ech, exoM, exoI, prochain, nbTranches, enEchelonnement, inscPayee, inscOk, tshirtVendu, imputation, cotiDirect, pool, parMois, avance, dueEchus, arriere, resteCourant, situation, niv, totalVerse: L.reduce((a,e)=>a+e.montant,0), versements: L};
   }
 
   /* --- Totaux registre --- */
@@ -381,6 +416,7 @@ const VIEWS = [
   {id:"etudiants", l:"Étudiants", ok:RL("encaissement","tresorerie","secretaire")},
   {id:"registre", l:"Registre des encaissements", ok:RL("encaissement","tresorerie")},
   {id:"cotisations", l:"Suivi des cotisations", ok:RL("encaissement","tresorerie")},
+  {id:"echeances", l:"Échéances et accès", ok:RL("encaissement","tresorerie")},
   {id:"tshirts", l:"T-shirts (tailles et commande)", ok:RL("encaissement","tresorerie","caisse")},
   {id:"caisse", l:"Caisse", ok:RL("caisse","tresorerie")},
   {id:"depots", l:"Mes dépôts à la caisse", ok:()=>role()==="encaissement"},
@@ -428,6 +464,10 @@ function recalc(){
   try { S.C.alertes.push(...alertesSuivi()); } catch(e){ console.error(e); }
   try { S.C.alertes.push(...alertesDelegues()); } catch(e){ console.error(e); }
   try { S.C.alertes.push(...alertesEquipe()); } catch(e){ console.error(e); }
+  try { const G = echeancesListe();
+    if (G.impaye.length) S.C.alertes.push({niv:"bad", titre:`${G.impaye.length} étudiant(s) : délai de paiement dépassé`, detail:"Fermeture de l'espace Académie à décider.", pour:["encaissement","tresorerie"], lien:"#echeances"});
+    if (G.delai.length || G.rappel.length) S.C.alertes.push({niv:"warn", titre:`${G.delai.length + G.rappel.length} échéance(s) en cours ou dans 7 jours`, detail:"Messages WhatsApp préparés dans « WhatsApp étudiants ».", pour:["encaissement","tresorerie"], lien:"#echeances"});
+  } catch(e){ console.error(e); }
   const mesRet = mesConsignes().filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today());
   if (mesRet.length) S.C.alertes.push({niv:"bad", titre:`${mesRet.length} consigne(s) de la Présidence en retard`, detail:mesRet.slice(0,3).map(k=>k.titre).join(" · "), pour:[role()], lien:"#consignes"});
   if (consignesNonLues()) S.C.alertes.push({niv:"warn", titre:`${consignesNonLues()} nouvelle(s) consigne(s) de la Présidence`, detail:mesConsignes().filter(k=>k.statut==="Envoyée").slice(0,3).map(k=>k.titre).join(" · "), pour:[role()], lien:role()==="tuteur"?"#t-consignes":"#consignes"});
@@ -462,12 +502,12 @@ function rendu(){
   navigation(VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
-  main.innerHTML = (v==="accueil" ? heroAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
+  main.innerHTML = (v==="accueil" ? heroAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
   if (v==="notifications") marquerLu();
   if (v==="accueil"){ $("#main").querySelectorAll("[data-jour-prog]").forEach(a => a.addEventListener("click", () => { S.pf.ref = a.dataset.jourProg; S.pf.vue = "semaine"; })); bindEvs($("#main")); bindGouvCommun(); bindDeleguesCommun(); bindActivite(); $("#main").querySelectorAll("[data-ego]").forEach(a => a.addEventListener("click", () => { S.sub.equipe = a.dataset.ego; })); }
-  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
+  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, echeances:bindEcheances, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
   $("#main").querySelectorAll("[data-cons]").forEach(b => b.onclick = () => ficheConsigne(b.dataset.cons));
   if (!["suivi","synthese"].includes(v)){ $("#main").querySelectorAll("[data-rh]").forEach(b => b.onclick = e => { e.preventDefault(); ficheHebdo(b.dataset.rh); }); $("#main").querySelectorAll("[data-dos]").forEach(b => b.onclick = () => ficheDossier(b.dataset.dos)); $("#main").querySelectorAll("[data-syn]").forEach(b => b.onclick = () => ficheSynthese(b.dataset.syn)); }
   $("#main").querySelectorAll("[data-goto-sub]").forEach(a => a.addEventListener("click", () => { S.sub.synthese = a.dataset.gotoSub; }));
@@ -833,6 +873,7 @@ function ficheEtu(mat){
       <div class="plist">${moisCells}</div>
       <details><summary>Versements (${e.versements.length})</summary><div class="tablewrap"><table><tbody>${e.versements.map(v=>`<tr><td class="num">${esc(v.num)}</td><td>${dFR(v.date)}</td><td class="small">${esc(v.nature)}</td><td class="r">${F(v.montant)}</td><td class="small">${esc(v.mode)}</td></tr>`).join("")||'<tr><td>Aucun versement</td></tr>'}</tbody></table></div></details>
     </div>`:""}
+    ${fin?blocEcheancier(mat):""}
     ${can("peda.voir")||can("*")||LECTURE_TOTALE.includes(role())?blocPedaEtu(mat):""}
     ${histoMessages(mat)}
     <div class="row">${can("enc.saisir")?`<button class="btn primary" id="fEnc">+ Encaissement</button>`:""}${can("etu.gerer")?`<button class="btn" id="fEdit">Modifier la fiche</button>`:""}${wa&&fin&&(e.arriere||e.resteCourant||!e.inscOk)?`<a class="btn vert" href="${wa}" target="_blank" rel="noopener">Relancer sur WhatsApp</a>`:""}<button class="btn" id="fPdf">PDF</button><button class="btn" data-close>Fermer</button></div>`);
@@ -842,6 +883,8 @@ function ficheEtu(mat){
   $("#sheet").querySelectorAll("[data-fmenv]").forEach(b => b.onclick = () => { envoyerMsg(S.messages.find(x=>x.id===b.dataset.fmenv)); closeSheet(); });
   $("#fEnc") && ($("#fEnc").onclick = () => formEnc(mat));
   $("#fEdit") && ($("#fEdit").onclick = () => formEtu(mat));
+  $("#fFer") && ($("#fFer").onclick = () => fermerEspace(mat));
+  $("#fRou") && ($("#fRou").onclick = async () => { if (await rouvrirEspace(mat, false)){ toast("Espace Académie rouvert."); closeSheet(); } });
 }
 const EXO = {mensualites:"Exonéré(e) des mensualités", tout:"Exonéré(e) des mensualités et de l'inscription"};
 const fonctionsTxt = em => { const c = S.comptes[em]; if (!c) return ""; return [ROLES[c.role]?.l, ...(c.rolesSup||[]).map(r=>ROLES[r]?.l)].filter(Boolean).join(" + "); };
@@ -870,6 +913,7 @@ async function formEtu(mat, pre){
       <label class="f" for="e_sp">Spécialité<select id="e_sp">${opts(specs.includes(s.specialite)||!s.specialite?specs:[s.specialite,...specs], s.specialite, "Choisir…")}</select></label>
       <label class="f" for="e_tel">Téléphone / WhatsApp<input type="text" id="e_tel" inputmode="tel" maxlength="20" value="${esc(S.prive[mat]?.tel||"")}" placeholder="07 00 00 00 00"></label>
       <label class="f" for="e_st">Statut<select id="e_st">${opts(["Actif","Inactif"], s.statut||"Actif")}</select></label>
+      <label class="f" for="e_di">Date d'inscription<input type="date" id="e_di" value="${esc(s.dateInscription||"")}"><span class="small muted">Fixe le jour d'échéance des mensualités. Vide : date du premier paiement d'inscription.</span></label>
     </div>
     <label class="row small"><input type="checkbox" id="e_ac" ${s.academie?"checked":""}> Inscrit(e) à la CVPB Académie</label>
     ${presidence() ? `<fieldset class="f"><legend>Membre de l'équipe apprenant (réservé à la Présidence)</legend>
@@ -886,7 +930,7 @@ async function formEtu(mat, pre){
   $("#e_n").oninput = chk; $("#e_tel").oninput = chk; chk();
   $("#ef").onsubmit = async ev => {
     ev.preventDefault();
-    const data = {nom:$("#e_n").value.trim().replace(/\s+/g," "), niveau:$("#e_niv").value, specialite:$("#e_sp").value, statut:$("#e_st").value, academie:$("#e_ac").checked, majLe:nowISO()};
+    const data = {nom:$("#e_n").value.trim().replace(/\s+/g," "), niveau:$("#e_niv").value, specialite:$("#e_sp").value, statut:$("#e_st").value, academie:$("#e_ac").checked, dateInscription:$("#e_di").value||"", majLe:nowISO()};
     if (presidence()){ data.compte = $("#e_cp").value; data.exonere = $("#e_ex").value; data.motifExo = $("#e_mx").value.trim();
       if (data.compte){ const dj = S.etudiants.find(x=>x.compte===data.compte && x.matricule!==mat); if (dj) return toast(`Ce compte est déjà lié à ${dj.matricule} · ${dj.nom}.`); } }
     if (!data.nom){ toast("Le nom est obligatoire."); return; }
@@ -2006,6 +2050,7 @@ const ICO = (() => {
     etudiants: s('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.5 6.5-5.5s5.8 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/>'),
     registre: s('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>'),
     cotisations: s('<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>'),
+    echeances: s('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/>'),
     caisse: s('<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M16.5 12.5h2"/><path d="M2.5 9.5h19"/>'),
     depots: s('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
     pedagogie: s('<path d="m2 8 10-5 10 5-10 5z"/><path d="M6 10.5V16c2 2 10 2 12 0v-5.5"/>'),
@@ -2047,7 +2092,7 @@ const POLES = [
   ["Gouvernance", ["decisions","consignes","taches","reunions","organigramme","audit"]],
   ["Rapports et performance", ["equipe","synthese","rapports","evaluations","classement"]],
   ["CVPB Académie", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
-  ["Finances", ["etudiants","registre","cotisations","tshirts","caisse","depots"]],
+  ["Finances", ["etudiants","registre","cotisations","echeances","tshirts","caisse","depots"]],
   ["Communication", ["messages"]],
   ["Administration", ["admin","compte"]]
 ];
@@ -2205,6 +2250,7 @@ const AIDE_ECRANS = {
   tutorat:["Anciens rapports de séance","L'historique des rapports de séance des tuteurs, dans l'ancien format."],
   etudiants:["Étudiants","Le registre des membres de la CVPB : matricule, niveau, spécialité, statut et situation. La fiche de chaque étudiant réunit paiements, assiduité et notes."],
   registre:["Registre des encaissements","Toutes les recettes, numérotées et inaltérables : une erreur s'annule avec un motif, puis se ressaisit."],
+  echeances:["Échéances et accès","Les échéances personnelles des mensualités (jour anniversaire de l'inscription) : rappels à 7 jours, délai de 7 jours après l'échéance, fermeture proposée de l'espace Académie, réouverture automatique dès le paiement."],
   cotisations:["Suivi des cotisations","La situation de chaque étudiant mois par mois : inscription, mensualités payées, arriérés, exonérations."],
   tshirts:["T-shirts","Les tailles choisies par les étudiants, le bon de commande par taille, puis le suivi de la remise."],
   caisse:["Caisse","Le solde, les dépôts des encaissements, les entrées et sorties justifiées, et le livre de caisse."],
@@ -2249,6 +2295,7 @@ const AIDE_ID = {
   bGuide:"Cette visite guidée : la découverte de l'application ou l'explication de chaque bouton de l'écran affiché.",
   bVoir:"Voir l'application comme une autre personne (trésorier, tuteur, délégué, membre…) en lecture seule, ou passer à CVPB Académie.",
   notifOn:"Autoriser ce téléphone à afficher les notifications de CVPB Manager.",
+  echPrep:"Préparer les messages WhatsApp du jour : rappels à 7 jours et messages d'échéance. Ils s'ajoutent à « WhatsApp étudiants », prêts à envoyer en un geste.",
   evPub:"Publier le classement du mois : l'équipe le voit dans « Classement ». Vous pouvez le mettre à jour ensuite.",
   pgPrev:"Revenir à la période précédente du calendrier.", pgNext:"Passer à la période suivante du calendrier.",
   sy_c2:"Transformer une orientation en consigne suivie, adressée à un ou plusieurs responsables.",
@@ -2325,6 +2372,8 @@ function expliquer(el){
   if (id && AIDE_ID[id]) return AIDE_ID[id];
   if (el.matches("[data-fiche]")) return "Ouvrir la fiche complète de l'étudiant : paiements, assiduité et notes.";
   if (el.matches("[data-espace]")) return "Afficher cet espace de travail, si vous cumulez plusieurs fonctions.";
+  if (el.matches("[data-efer]")) return "Fermer l'espace CVPB Académie de cet étudiant : délai de paiement dépassé. Il se rouvrira automatiquement dès que son dû sera réglé.";
+  if (el.matches("[data-erou]")) return "Rouvrir tout de suite l'espace Académie de cet étudiant (décision de la Présidence ou des encaissements).";
   if (el.matches("[data-ev]")) return "Chaque ligne ouvre l'évaluation du mois de la personne : la part automatique calculée sur son travail réel, et votre appréciation à saisir.";
   const r = AIDE_LIB.find(([re]) => re.test(n));
   if (r) return r[1];
@@ -2845,6 +2894,118 @@ function blocConsignes(){
 }
 
 
+
+/* =====================================================================
+   v35 · Échéances et accès à CVPB Académie
+   Échéance = jour anniversaire de l'inscription. J-7 : rappel (Académie + WhatsApp préparé).
+   Jour J : message « réglez sous 7 jours ». Délai dépassé : fermeture PROPOSÉE, décidée à la main.
+   Dû réglé : réouverture AUTOMATIQUE (+ message WhatsApp préparé).
+   ===================================================================== */
+const ETAT_ECH = {paye:["Payé","ok"], avenir:["À venir","mute"], rappel:["Dans moins de 7 jours","info"], delai:["Échéance atteinte","warn"], impaye:["Délai dépassé","bad"]};
+const ferme = s => s?.acadFerme === true;
+const modesTxt = () => (P().modes||[]).filter(m=>!/^autre$|virement/i.test(m)).join(", ");
+function echeancesListe(){
+  const L = S.etudiants.filter(s=>s.statut!=="Inactif").map(s=>({s, e:S.C.etu[s.matricule]})).filter(x=>x.e && x.e.ech);
+  return {
+    rappel: L.filter(x=>x.e.ech.phase==="rappel"),
+    delai: L.filter(x=>x.e.ech.phase==="delai"),
+    impaye: L.filter(x=>x.e.ech.phase==="impaye" && !ferme(x.s)),
+    fermes: S.etudiants.filter(ferme).map(s=>({s, e:S.C.etu[s.matricule]}))
+  };
+}
+function vEcheances(){
+  const G = echeancesListe(), ecrit = can("etu.gerer") && !(window.CVPB_APERCU && window.CVPB_APERCU()), msg = can("msg.fin");
+  const ligne = (x, extra, action) => { const c = x.e.ech?.cible; return `<div class="citem" style="cursor:default">
+    <span class="t"><a href="#" data-fiche="${esc(x.s.matricule)}"><b>${esc(x.s.nom)}</b></a> <span class="small muted num">${esc(x.s.matricule)}</span>${telDe(x.s.matricule)?"":' <span class="pill bad">Pas de numéro</span>'}</span>
+    <span class="small">${extra(x, c)}</span>${action ? `<span class="row">${action(x)}</span>` : ""}</div>`; };
+  const bloc = (titre, note, L, extra, action) => `<div class="card"><h3>${titre} <span class="pill ${L.length?"":"mute"}">${L.length}</span></h3><p class="small muted">${note}</p>${L.length ? `<div class="clist">${L.map(x=>ligne(x, extra, action)).join("")}</div>` : `<div class="empty">Personne pour le moment.</div>`}</div>`;
+  return `<div class="spread"><div><h2>Échéances et accès Académie</h2><p class="small muted">Chaque mensualité (${F(P().mensualite)} FCFA) est due le jour anniversaire de l'inscription de l'étudiant. Rappel ${DELAI_RAPPEL} jours avant, puis ${DELAI_GRACE} jours de délai après l'échéance. Passé ce délai, la fermeture de l'espace CVPB Académie est proposée : elle se décide ici, à la main. L'espace se rouvre tout seul dès que le dû est réglé.</p></div>
+    ${msg && !lectureSeuleRole() ? `<button class="btn primary" id="echPrep">Préparer les messages WhatsApp du jour</button>` : ""}</div>
+  <div class="kpis">${kpi(G.rappel.length,"rappels (J-7)", G.rappel.length?"info":"")}${kpi(G.delai.length,"échéance atteinte", G.delai.length?"warn":"")}${kpi(G.impaye.length,"délai dépassé", G.impaye.length?"bad":"")}${kpi(G.fermes.length,"espaces fermés", G.fermes.length?"bad":"")}</div>
+  ${bloc("Délai dépassé : fermeture proposée", `L'échéance est passée depuis plus de ${DELAI_GRACE} jours sans paiement. Vérifiez qu'aucun paiement n'attend d'être saisi avant de fermer.`, G.impaye,
+    (x,c)=>`${esc(c.libelle)} · échéance du ${dFR(c.date)}, délai fini le ${dFR(c.limite)} · impayé ${F(x.e.ech.montantImpaye)} FCFA · dû aujourd'hui ${F(x.e.ech.duJour)} FCFA`,
+    ecrit ? x=>`<button class="btn sm danger" data-efer="${esc(x.s.matricule)}">Fermer son espace Académie</button>` : null)}
+  ${bloc("Espaces fermés", "Ils se rouvrent automatiquement dès que le dû est réglé. La Présidence ou la Responsable des encaissements peut aussi rouvrir à la main.", G.fermes,
+    x=>`Fermé le ${dFR(String(x.s.acadFermeLe||"").slice(0,10))} par ${esc(x.s.acadFermePar||"—")} · dû aujourd'hui ${F(x.e?.ech?.duJour ?? 0)} FCFA`,
+    ecrit ? x=>`<button class="btn sm" data-erou="${esc(x.s.matricule)}">Rouvrir maintenant</button>` : null)}
+  ${bloc("Échéance atteinte : délai en cours", `Message envoyé le jour de l'échéance : payer sous ${DELAI_GRACE} jours.`, G.delai,
+    (x,c)=>`${esc(c.libelle)} · échéance du ${dFR(c.date)} · à régler avant le ${dFR(c.limite)} · reste ${F(c.reste)} FCFA`, null)}
+  ${bloc("Rappels : échéance dans moins de 7 jours", "L'étudiant voit aussi ce rappel dans son espace CVPB Académie.", G.rappel,
+    (x,c)=>`${esc(c.libelle)} · échéance le ${dLong(c.date)} · ${F(c.reste)} FCFA`, null)}`;
+}
+const lectureSeuleRole = () => !presidence() && LECTURE_TOTALE.includes(role());
+async function preparerEcheances(silence){
+  if (!can("msg.fin") || lectureSeuleRole()) return 0;
+  const G = echeancesListe();
+  const a = await preparerMessages("echeance7", G.rappel.map(x=>({matricule:x.s.matricule, ref:x.e.ech.cible.code})));
+  const b = await preparerMessages("echeance", G.delai.map(x=>({matricule:x.s.matricule, ref:x.e.ech.cible.code})));
+  const n = a.length + b.length;
+  if (!silence) toast(n ? `${n} message(s) d'échéance préparé(s) : ouvrez « WhatsApp étudiants » pour les envoyer.` : "Aucun nouveau message d'échéance à préparer.");
+  return n;
+}
+function fermerEspace(mat){
+  const s = etuBy(mat), e = S.C.etu[mat]; if (!s || !e?.ech) return;
+  const c = e.ech.cible;
+  openSheet(`<h2>Fermer l'espace Académie de ${esc(s.nom)} ?</h2>
+    <p class="small">${c ? `Mensualité de ${esc(c.libelle)} : échéance du ${dFR(c.date)}, délai fini le ${dFR(c.limite)}.` : ""} Impayé après délai : <b>${F(e.ech.montantImpaye)} FCFA</b> · dû aujourd'hui : <b>${F(e.ech.duJour)} FCFA</b>.</p>
+    <div class="banner">Avant de fermer : vérifiez qu'aucun paiement de cet étudiant n'attend d'être saisi dans le registre.</div>
+    <p class="small muted">L'étudiant ne pourra plus se connecter à CVPB Académie. Son espace se rouvrira automatiquement dès que son dû sera réglé. Un message WhatsApp l'en informera (à envoyer depuis « WhatsApp étudiants »).</p>
+    <div class="row"><button class="btn danger" id="efOk">Fermer l'espace</button><button class="btn ghost" data-close>Annuler</button></div>`);
+  $("#efOk").onclick = async () => {
+    const le = nowISO();
+    if (await write(()=>S.db.doc("etudiants/"+mat).update({acadFerme:true, acadFermeLe:le, acadFermePar:compte().nom, acadFermeMontant:e.ech.duJour, majLe:le}), "Espace Académie fermé")){
+      log("etudiant", `Espace Académie fermé pour impayé : ${mat} · ${s.nom} (${F(e.ech.duJour)} FCFA dus)`, ["president","encaissement","tresorerie"]);
+      preparerMessages("fermeture", [{matricule:mat, ref:le.slice(0,10)}]).catch(()=>{});
+      closeSheet();
+    }
+  };
+}
+async function rouvrirEspace(mat, auto){
+  const s = etuBy(mat); if (!s || !ferme(s)) return false;
+  const le = nowISO(), par = auto ? "Automatique (dû réglé)" : compte().nom;
+  try { await S.db.doc("etudiants/"+mat).update({acadFerme:false, acadRouvertLe:le, acadRouvertPar:par, majLe:le}); } catch(e){ return false; }
+  log("etudiant", `Espace Académie rouvert : ${mat} · ${s.nom} (${par})`, ["president","encaissement","tresorerie"]);
+  preparerMessages("reouverture", [{matricule:mat, ref:le.slice(0,10)}]).catch(()=>{});
+  return true;
+}
+/* Réouverture automatique : dès que le dû du jour est réglé (ou si l'étudiant est désormais exonéré) */
+function rouvrirSoldes(){
+  if (!can("etu.gerer") || (window.CVPB_APERCU && window.CVPB_APERCU()) || !S.C) return;
+  S.reouv ||= new Set();
+  S.etudiants.filter(ferme).forEach(s => {
+    const e = S.C.etu[s.matricule]; if (!e || S.reouv.has(s.matricule)) return;
+    if (e.exoM || (e.ech && e.ech.duJour === 0)){ S.reouv.add(s.matricule); rouvrirEspace(s.matricule, true).then(ok => ok && toast(`Espace Académie rouvert : ${s.nom} a réglé son dû.`)); }
+  });
+}
+/* Une fois par jour et par session : messages d'échéance préparés automatiquement */
+function routineEcheances(){
+  if (!S.C || !S.loaded.params) return;
+  rouvrirSoldes();
+  const cle = "ech|" + today();
+  if (S.routineEch === cle) return; S.routineEch = cle;
+  preparerEcheances(true).catch(()=>{});
+}
+function bindEcheances(){
+  const main = $("#main");
+  $("#echPrep") && ($("#echPrep").onclick = () => preparerEcheances(false));
+  main.querySelectorAll("[data-efer]").forEach(b => b.onclick = () => fermerEspace(b.dataset.efer));
+  main.querySelectorAll("[data-erou]").forEach(b => b.onclick = async () => { if (await rouvrirEspace(b.dataset.erou, false)) toast("Espace Académie rouvert."); });
+}
+/* Échéancier dans la fiche étudiant */
+function blocEcheancier(mat){
+  const s = etuBy(mat), e = S.C.etu[mat]; if (!e) return "";
+  const ecrit = can("etu.gerer") && !(window.CVPB_APERCU && window.CVPB_APERCU());
+  const etat = ferme(s) ? `<div class="banner">Espace CVPB Académie <b>fermé</b> depuis le ${dFR(String(s.acadFermeLe||"").slice(0,10))} (${esc(s.acadFermePar||"")}). Il se rouvrira dès que le dû sera réglé.${ecrit?` <button class="btn sm" id="fRou">Rouvrir maintenant</button>`:""}</div>` : "";
+  if (!e.ech) return etat + (e.exoM ? "" : `<p class="small muted">Échéancier indisponible : aucune date d'inscription connue. Renseignez-la dans « Modifier la fiche ».</p>`);
+  const x = e.ech;
+  return `${etat}<div class="card"><h3>Échéancier</h3>
+    <p class="small muted">Échéance le <b>${x.jour}</b> de chaque mois (${esc(x.source)} : ${dFR(x.ancre)}). Dû aujourd'hui : <b>${F(x.duJour)} FCFA</b>.</p>
+    <div class="tablewrap"><table><thead><tr><th>Mois</th><th>Échéance</th><th class="r">Payé</th><th class="r">Reste</th><th>État</th></tr></thead><tbody>
+    ${x.liste.map(m=>`<tr><td>${esc(m.libelle)}</td><td class="num">${dFR(m.date)}</td><td class="r num">${F(m.paye)}</td><td class="r num">${F(m.reste)}</td><td><span class="pill ${ETAT_ECH[m.etat][1]}">${m.etat==="paye" && m.payeLe ? `Payé le ${dFR(m.payeLe)}${m.retard?` (${m.retard} j de retard)`:""}` : esc(ETAT_ECH[m.etat][0])}</span>${m.etat==="delai"?` <span class="small muted">avant le ${dFR(m.limite)}</span>`:""}</td></tr>`).join("")}
+    </tbody></table></div>
+    ${ecrit && x.phase==="impaye" && !ferme(s) ? `<div class="row"><button class="btn danger" id="fFer">Fermer son espace Académie</button></div>` : ""}</div>`;
+}
+
 /* =====================================================================
    Messages WhatsApp aux étudiants (file d'envoi)
    Les étudiants n'ont pas de compte : chaque message est préparé par l'application
@@ -2853,6 +3014,7 @@ function blocConsignes(){
    ===================================================================== */
 const TYPES_MSG = {
   recu:{l:"Confirmation de paiement", d:"fin"}, relance:{l:"Rappel de paiement", d:"fin"}, echange:{l:"Message après échange", d:"fin"},
+  echeance7:{l:"Rappel d'échéance (J-7)", d:"fin"}, echeance:{l:"Échéance atteinte", d:"fin"}, fermeture:{l:"Espace Académie fermé", d:"fin"}, reouverture:{l:"Espace Académie rouvert", d:"fin"},
   absence:{l:"Absence", d:"peda"}, assiduite:{l:"Bilan d'assiduité", d:"peda"}, note:{l:"Note de formation", d:"peda"}, info:{l:"Information Académie", d:"peda"}
 };
 const domainesMsg = () => [can("msg.fin") && "fin", can("msg.peda") && "peda"].filter(Boolean);
@@ -2878,6 +3040,16 @@ function texteMsg(m){
     return `Bonjour ${pr}, la CVPB confirme la réception de votre paiement de ${F(x.montant)} FCFA (${x.nature}${x.mois?` · ${moisLib(x.mois)}`:""}) du ${dFR(x.date)}, par ${x.mode}${x.ref?` (réf. ${x.ref})`:""}. Reçu n° ${x.num}.${x.tranche && e.prochain ? `\nPaiement échelonné : il reste ${F(e.prochain.reste)} FCFA à régler pour ${e.prochain.libelle}.` : ""}\n${situationTxt(e)}\n${signature()}`;
   }
   if (m.type==="relance") return relanceMsg(s, e) + `\n${signature()}`;
+  if (["echeance7","echeance"].includes(m.type)){
+    const c = e.ech?.liste.find(x=>x.code===m.ref);
+    if (!c) return m.texte || "";
+    if (c.reste <= 0) return `Bonjour ${pr}, votre mensualité de ${c.libelle} est réglée. Merci !\n${signature()}`;
+    return m.type==="echeance7"
+      ? `Bonjour ${pr}, petit rappel de la CVPB : votre mensualité de ${c.libelle} (${F(c.reste)} FCFA) est attendue le ${dFR(c.date)}. Vous pouvez la régler auprès de la Responsable des encaissements (${modesTxt()}). Merci !\n${signature()}`
+      : `Bonjour ${pr}, votre mensualité de ${c.libelle} (${F(c.reste)} FCFA) est arrivée à échéance le ${dFR(c.date)}. Merci de la régler au plus tard le ${dFR(c.limite)}. Passé ce délai, l'accès à votre espace CVPB Académie pourra être suspendu jusqu'au règlement.\n${signature()}`;
+  }
+  if (m.type==="fermeture") return `Bonjour ${pr}, faute de règlement de vos mensualités (${F(s.acadFermeMontant ?? e.ech?.duJour ?? 0)} FCFA dus), votre espace CVPB Académie est fermé depuis le ${dFR(String(s.acadFermeLe||m.ref).slice(0,10))}. Il sera rouvert automatiquement dès que votre paiement sera enregistré par la Responsable des encaissements.\n${signature()}`;
+  if (m.type==="reouverture") return `Bonjour ${pr}, votre paiement est bien enregistré : votre espace CVPB Académie est de nouveau ouvert. Merci et bonne formation !\n${signature()}`;
   if (m.type==="absence"){
     const se = S.seances.find(k=>k.id===m.ref);
     const f = p.par[se?.formation] || {};
@@ -3807,6 +3979,7 @@ function actionsRapides(){
 }
 /* Après chaque rendu : animations à l'arrivée sur une page seulement (pas à chaque mise à jour en direct) */
 function finRendu(){
+  try { if (S.uid && S.loaded?.params && S.C) routineEcheances(); } catch(e){ console.error(e); }
   try { majApercu(); } catch(e){ console.error(e); }
   const sp = $("#splash"); if (sp && S.authPret && !sp.classList.contains("out") && (!S.uid || S.loaded.params || S.loaded.moi && !compte())){ setTimeout(()=>{ sp.classList.add("out"); setTimeout(()=>sp.remove(), 700); }, Math.max(0, (window.__splashMin||0) - Date.now())); }
   const main = $("#main"), cle = location.hash + "|" + (S.uid||"") + "|" + (S.loaded.params?1:0);
