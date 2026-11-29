@@ -81,6 +81,28 @@ const PARAM_DEFAUT = {
   categoriesEntree:["Don ou sponsoring","Subvention","Recette d'activité","Remboursement reçu","Autre entrée"],
   categoriesSortie:["Formations et tutorat","Événements et accueil","Matériel et équipement","T-shirts et production","Communication et impression","Transport et logistique","Restauration","Abonnements et connexion","Aide et solidarité","Remboursement versé","Autre sortie"]
 };
+
+/* v36 · Offre de formation de l'UVCI, relevée sur uvci.online/portail/main/formation/fr le 29/11/2026.
+   Le site ne donne pas les années d'étude : les niveaux suivent le LMD (Licence 1-3, Master 1-2).
+   Le site classe les licences et masters professionnels dans une 3e catégorie : « Formations Professionnelles ». */
+const CYCLES_UVCI = {"Licence":["Licence 1","Licence 2","Licence 3"], "Licence professionnelle":["Licence professionnelle"], "Master":["Master 1","Master 2"], "Master professionnel":["Master professionnel"], "Doctorat":["Doctorat"]};
+const NIVEAUX_UVCI = Object.values(CYCLES_UVCI).flat();
+const TYPES_FORMATION = ["Formation initiale","Formation continue","Formation professionnelle"];
+const IC_ = ["Formation initiale","Formation continue"], I_ = ["Formation initiale"], PRO_ = ["Formation professionnelle"];
+const OFFRE_UVCI = [
+  ...[["IAN-DAS","Développement d'Application et e-Services"],["IAN-BD","Base de Données"],["IAN-RSI","Réseaux et Sécurité Informatique"],["IAN-MMX","Multimédia et Arts Numériques"],["HSN-COM","Communication Digitale"],["GEN-CMD","e-Commerce et Marketing Digital"],["ADN-ATD","e-Administration et Transformations Digitales"],["IAN-STG","Sciences et Technologies Géospatiales"]].map(([code,intitule])=>({cycle:"Licence", code, intitule, types:IC_})),
+  ...[["IAN-BC","Blockchain"],["IAN-CIO","Cybersécurité et Internet des Objets"],["IAN-BDA","Big Data Analytics"],["HSN-BCD","Business et Communication Digitale"],["ISN-D2A","Design 3D, Animation et Audiovisuel"]].map(([code,intitule])=>({cycle:"Master", code, intitule, types:IC_})),
+  ...[["IAN-CIO","Cybersécurité et Internet des Objets"],["IAN-BC","Blockchain"],["IAN-BDA","Big Data Analytics"],["HSN-BCD","Business et Communication Digitale"],["IAN-DRV","Design 3D, Animation et Audiovisuel"]].map(([code,intitule])=>({cycle:"Doctorat", code, intitule, types:I_})),
+  ...[["IPUN-TP","Techno-Pédagogie"],["IAN-SIAD","Systèmes Informatiques et Aide à la Décision"],["GEN-GEN","Gestion et Entrepreneuriat Numérique"],["GEN-EMI","Économie et Management de l'Innovation"],["IAN-GLR","Génie Logiciel et Réseaux"],["IAN-IAR","Intelligence Artificielle et Robotique"],["SEN-2MN","Mathématiques et Modélisation Numérique"],["HSN-MIAN","Management de l'Information et de l'Archivage Numérique"]].map(([code,intitule])=>({cycle:"Licence professionnelle", code, intitule, types:PRO_})),
+  ...[["IAN-IGEO","Intelligence Géo-Spatiale"],["GEN-MST","Monétique et Sécurité des Transactions"],["IAN-HPC-IA","Calcul Haute Performance et Intelligence Artificielle"]].map(([code,intitule])=>({cycle:"Master professionnel", code, intitule, types:PRO_}))
+];
+OFFRE_UVCI.filter(o=>o.cycle!=="Licence" && !SPECS_FORM.some(x=>x.split(" :")[0]===o.code)).forEach(o=>SPECS_FORM.push(`${o.code} : ${o.intitule} (${o.cycle})`));
+const cycleDe = niv => Object.keys(CYCLES_UVCI).find(c => CYCLES_UVCI[c].includes(niv)) || "";
+/* libellé « Intitulé (CODE) » : on garde l'intitulé des paramètres quand il existe, pour ne pas casser les fiches déjà saisies */
+const libSpec = o => `${(P().specialites||[]).find(x=>x.code===o.code)?.intitule || o.intitule} (${o.code})`;
+const specsDuNiveau = niv => { const c = cycleDe(niv); return OFFRE_UVCI.filter(o => !c || o.cycle===c); };
+const typesPour = (niv, spec) => { const o = specsDuNiveau(niv).find(x => libSpec(x)===spec || x.code===codeSpec(spec)); return o ? o.types : cycleDe(niv).endsWith("professionnel") || cycleDe(niv).endsWith("professionnelle") ? PRO_ : cycleDe(niv)==="Doctorat" ? I_ : IC_; };
+const typeCourt = t => t==="Formation initiale" ? "Initiale" : t==="Formation continue" ? "Continue" : t==="Formation professionnelle" ? "Professionnelle" : "À préciser";
 const pad = n => String(n).padStart(2,"0");
 const isoD = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
@@ -140,6 +162,8 @@ const n20 = v => v==null ? "—" : v==="ABS" ? "ABS" : v==="EXC" ? "Excusé" : S
 
 function calculer(D, ref){
   const P = {...PARAM_DEFAUT, ...(D.params||{})}; P.seuils = {...PARAM_DEFAUT.seuils, ...((D.params||{}).seuils||{})};
+  P.niveaux = [...new Set([...NIVEAUX_UVCI, ...(P.niveaux||[])])];
+  { const vus = new Set((P.specialites||[]).map(x=>x.code)); P.specialites = [...(P.specialites||[]), ...OFFRE_UVCI.filter(o => !vus.has(o.code) && vus.add(o.code)).map(o=>({code:o.code, intitule:o.intitule}))]; }
   const today = P.dateReference || ref;
   const mois = (P.mois||[]).map(m => ({...m, fin: finMois(m.debut)}));
   const echus = mois.filter(m => m.fin < today);
@@ -338,7 +362,7 @@ const S = {
   db:null, fb:null, uid:null, email:null, moi:null, sansConfig:false, authPret:false, stale:false, jx:[], rapportsEquipe:[], rapportsActivite:[], demandesCours:[], rapportsDelegues:[], notesTuteurs:[], decisions:[], taches:[], reunions:[], audit:[],
   etudiants:[], prive:{}, encaissements:[], depots:[], operations:[], seances:[], notes:[], programme:[], pointagesTut:[], pointagesCom:[], tshirts:[], aides:[], comp:[], params:null, comptes:{}, demandes:{}, journal:[], journalPub:[], journalFin:[], tut:[], T:null, etat:{}, tf:{tuteur:"", statut:"", spec:""},
   loaded:{}, C:null, pf:{types:["academie","tutorat","communaute","reunion"], vue:"semaine", ref:"", miens:false}, sub:{equipe:"", delegues:"demandes", caisse:"synthese", pedagogie:"seances", admin:"comptes", etudiants:""},
-  f:{q:"", niveau:"", situation:"", spec:""}, rf:{q:"", nature:"", mois:"", statut:"valides"},
+  f:{q:"", niveau:"", situation:"", spec:"", type:""}, rf:{q:"", nature:"", mois:"", statut:"valides"},
   firstJournal:true,
   consignes:[], evaluations:[], messages:[], formations:[], affectations:[], rapportsHebdo:[], dossiers:[], rapportsResp:[], syntheses:[], sf:{sem:"", st:""}, df:{st:"ouverts"}, cf2:{st:"", q:""}, editRH:null, mf:{onglet:"attente", type:""}, classements:[], cf:{statut:"", dest:""}, evalP:"", classP:"", rp:{type:"", mois:"", a:"", b:"", tut:""}
 };
@@ -838,6 +862,32 @@ function vDashPeda(){
 }
 
 /* ---- Étudiants ---- */
+
+/* v36 · Type de formation en lot : cocher les étudiants, choisir initiale ou continue */
+function typeFormationLot(faits){
+  faits ||= new Set();
+  const L = S.etudiants.filter(x=>!x.typeFormation && !faits.has(x.matricule)).sort((a,b)=>(a.niveau+a.nom).localeCompare(b.niveau+b.nom,"fr"));
+  openSheet(`<h2>Type de formation</h2>
+    <p class="small muted">${L.length} étudiant(s) sans type de formation. Cochez ceux qui ont le même type, choisissez-le, puis enregistrez. Recommencez pour les autres.</p>
+    <label class="f" for="tl_t">Type à appliquer<select id="tl_t">${opts(TYPES_FORMATION, "Formation initiale")}</select></label>
+    <div class="row"><input type="search" id="tl_q" placeholder="Filtrer par nom, niveau ou spécialité" aria-label="Filtrer"><button type="button" class="btn sm" id="tl_all">Tout cocher (visibles)</button></div>
+    <div class="checks" id="tl_l">${L.map(x=>`<label data-n="${esc(normNom(x.nom+" "+x.niveau+" "+x.specialite))}"><input type="checkbox" value="${esc(x.matricule)}"> ${esc(x.nom)} <span class="small muted">${esc(x.niveau)} · ${esc(codeSpec(x.specialite))}</span></label>`).join("")}</div>
+    <div class="row"><button class="btn primary" id="tl_ok">Enregistrer</button><button class="btn ghost" data-close>Fermer</button></div>`);
+  $("#tl_q").oninput = e => { const q = normNom(e.target.value); $("#tl_l").querySelectorAll("label").forEach(l => l.hidden = q && !l.dataset.n.includes(q)); };
+  $("#tl_all").onclick = () => $("#tl_l").querySelectorAll("label:not([hidden]) input").forEach(i => i.checked = true);
+  $("#tl_ok").onclick = async () => {
+    const t = $("#tl_t").value, mats = [...$("#tl_l").querySelectorAll("input:checked")].map(i=>i.value);
+    if (!mats.length) return toast("Cochez au moins un étudiant.");
+    const bad = mats.filter(m => !typesPour(etuBy(m)?.niveau, etuBy(m)?.specialite).includes(t));
+    if (bad.length) return toast(`${bad.length} étudiant(s) coché(s) ne peuvent pas être en « ${t} » (doctorat : initiale uniquement ; licences et masters professionnels : formation professionnelle).`);
+    const le = nowISO();
+    if (await write(()=>Promise.all(mats.map(m=>S.db.doc("etudiants/"+m).update({typeFormation:t, majLe:le}))), `${mats.length} étudiant(s) : ${t}`)){
+      log("etudiant", `Type de formation « ${t} » attribué à ${mats.length} étudiant(s)`, ["president","encaissement","secretaire"]);
+      mats.forEach(m=>faits.add(m));
+      S.etudiants.some(x=>!x.typeFormation && !faits.has(x.matricule)) ? typeFormationLot(faits) : closeSheet();
+    }
+  };
+}
 function vEtudiants(){
   const C = S.C, f = S.f, fin = can("fin.voir"), tel = can("tel.voir");
   let L = S.etudiants.slice().sort((a,b)=>a.matricule.localeCompare(b.matricule));
@@ -845,17 +895,19 @@ function vEtudiants(){
   if (q) L = L.filter(s => normNom(s.nom+" "+s.matricule).includes(q));
   if (f.niveau) L = L.filter(s=>s.niveau===f.niveau);
   if (f.spec) L = L.filter(s=>s.specialite===f.spec);
+  if (f.type) L = L.filter(s=>(s.typeFormation||"")===(f.type==="?"?"":f.type));
   if (f.situation) L = L.filter(s=>C.etu[s.matricule].situation===f.situation);
   const specs = [...new Set(S.etudiants.map(s=>s.specialite).filter(Boolean))].sort();
-  return `<div class="spread"><h2>Étudiants <span class="muted small">(${S.etudiants.length})</span></h2><div class="row">${can("export")?`<button class="btn" id="expEtu">Exporter (CSV)</button>`:""}${can("etu.gerer")?`<button class="btn primary" id="newEtu">+ Nouvel étudiant</button>`:""}</div></div>
+  return `<div class="spread"><h2>Étudiants <span class="muted small">(${S.etudiants.length})</span></h2><div class="row">${can("export")?`<button class="btn" id="expEtu">Exporter (CSV)</button>`:""}${can("etu.gerer") && S.etudiants.some(x=>!x.typeFormation) ? `<button class="btn" id="tfLot">Préciser le type de formation (${S.etudiants.filter(x=>!x.typeFormation).length})</button>`:""}${can("etu.gerer")?`<button class="btn primary" id="newEtu">+ Nouvel étudiant</button>`:""}</div></div>
   <div class="filters">
     <input type="search" id="fq" placeholder="Rechercher un nom ou un matricule" value="${esc(f.q)}" aria-label="Recherche">
     <select id="fniv" aria-label="Niveau">${opts(P().niveaux, f.niveau, "Tous les niveaux")}</select>
     <select id="fspec" aria-label="Spécialité">${opts(specs, f.spec, "Toutes spécialités")}</select>
+    <select id="ftf" aria-label="Type de formation">${opts([...TYPES_FORMATION.map(t=>[t,t]), ["?","À préciser"]], f.type, "Tous les types")}</select>
     ${fin?`<select id="fsit" aria-label="Situation">${opts(["À jour","Mois en cours","En retard","Inscription incomplète","Aucun paiement","Exonéré","Inactif"], f.situation, "Toutes situations")}</select>`:"<span></span>"}
   </div>
-  <div class="tablewrap"><table><thead><tr><th>Matricule</th><th>Nom et prénoms</th><th>Niveau</th><th>Spécialité</th>${tel?"<th>Téléphone</th>":""}${fin?'<th class="r">Versé</th><th>Situation</th>':""}<th class="r">Assiduité</th></tr></thead><tbody>
-  ${L.map(s=>{ const e = C.etu[s.matricule], p = C.peda[s.matricule]; return `<tr class="click" data-mat="${esc(s.matricule)}"><td class="num">${esc(s.matricule)}</td><td><b>${esc(s.nom)}</b></td><td>${esc(s.niveau)}</td><td class="small">${esc(codeSpec(s.specialite))}</td>${tel?`<td class="num">${esc(S.prive[s.matricule]?.tel||"—")}</td>`:""}${fin?`<td class="r">${F(e.totalVerse)}</td><td><span class="pill ${e.niv}">${esc(e.situation)}</span>${e.arriere?` <span class="small" style="color:var(--bad)">−${F(e.arriere)}</span>`:""}</td>`:""}<td class="r">${pct(p.assiduite)}</td></tr>`; }).join("") || `<tr><td colspan="9"><div class="empty">Aucun étudiant ne correspond.</div></td></tr>`}
+  <div class="tablewrap"><table><thead><tr><th>Matricule</th><th>Nom et prénoms</th><th>Niveau</th><th>Spécialité</th><th>Formation</th>${tel?"<th>Téléphone</th>":""}${fin?'<th class="r">Versé</th><th>Situation</th>':""}<th class="r">Assiduité</th></tr></thead><tbody>
+  ${L.map(s=>{ const e = C.etu[s.matricule], p = C.peda[s.matricule]; return `<tr class="click" data-mat="${esc(s.matricule)}"><td class="num">${esc(s.matricule)}</td><td><b>${esc(s.nom)}</b></td><td>${esc(s.niveau)}</td><td class="small">${esc(codeSpec(s.specialite))}</td><td class="small">${s.typeFormation?esc(typeCourt(s.typeFormation)):'<span class="pill warn">À préciser</span>'}</td>${tel?`<td class="num">${esc(S.prive[s.matricule]?.tel||"—")}</td>`:""}${fin?`<td class="r">${F(e.totalVerse)}</td><td><span class="pill ${e.niv}">${esc(e.situation)}</span>${e.arriere?` <span class="small" style="color:var(--bad)">−${F(e.arriere)}</span>`:""}</td>`:""}<td class="r">${pct(p.assiduite)}</td></tr>`; }).join("") || `<tr><td colspan="9"><div class="empty">Aucun étudiant ne correspond.</div></td></tr>`}
   </tbody></table></div>`;
 }
 const codeSpec = s => { const m = String(s||"").match(/\(([^)]+)\)\s*$/); return m ? m[1] : (s||"—"); };
@@ -864,7 +916,7 @@ function ficheEtu(mat){
   const C = S.C, e = C.etu[mat], p = C.peda[mat], fin = can("fin.voir");
   const moisCells = e.exoM ? `<p class="small"><span class="pill ok">Exonéré(e) des mensualités</span> ${esc(s.motifExo||"")}</p>` : C.mois.map(m => { const v = e.parMois[m.code]||0; const st = v>=P().mensualite?"ok": m.fin<C.today?(v?"part":"due"): (m.debut<=C.today?"cur":(v?"part":"fut")); return `<div class="row" style="justify-content:space-between"><span class="small">${esc(m.libelle)}</span><span class="cell ${st}">${v>=P().mensualite?"Soldé":v?`${F(v)} / ${F(P().mensualite)} · reste ${F(P().mensualite-v)}`:(st==="fut"?"À venir":"0")}</span></div>`; }).join("");
   const wa = S.prive[mat]?.tel && waLink(S.prive[mat].tel, relanceMsg(s, e));
-  openSheet(`<div class="spread"><div><h2>${esc(s.nom)}</h2><p class="small muted num">${esc(s.matricule)} · ${esc(s.niveau)} · ${esc(s.specialite)}</p></div>${fin?`<span class="pill ${e.niv}">${esc(e.situation)}</span>`:""}</div>
+  openSheet(`<div class="spread"><div><h2>${esc(s.nom)}</h2><p class="small muted num">${esc(s.matricule)} · ${esc(s.niveau)} · ${esc(s.specialite)} · ${s.typeFormation?esc(s.typeFormation):'<span class="pill warn">Type de formation à préciser</span>'}</p></div>${fin?`<span class="pill ${e.niv}">${esc(e.situation)}</span>`:""}</div>
     <dl class="dl"><dt>Académie</dt><dd>${s.academie?"Inscrit(e)":"Non inscrit(e)"}</dd>${s.compte?`<dt>Membre de l'équipe</dt><dd>${esc(nomDe(s.compte))} · ${esc(fonctionsTxt(s.compte))}</dd>`:""}${s.exonere?`<dt>Exonération</dt><dd>${esc(EXO[s.exonere]||"")}${s.motifExo?` · ${esc(s.motifExo)}`:""}</dd>`:""}<dt>Statut</dt><dd>${esc(s.statut||"Actif")}</dd>${can("tel.voir")?`<dt>Téléphone</dt><dd class="num">${esc(S.prive[mat]?.tel||"Non renseigné")}</dd>`:""}</dl>
     ${fin?`<div class="card"><h3>Situation financière</h3>
       <dl class="dl"><dt>Inscription</dt><dd>${F(e.inscPayee)} / ${F(P().inscription)} FCFA ${e.inscOk?'<span class="pill ok">Soldée</span>':'<span class="pill warn">À compléter</span>'}</dd>
@@ -903,7 +955,8 @@ function relanceMsg(s, e){
 }
 async function formEtu(mat, pre){
   const isNew = !mat, s = isNew ? {niveau:"Licence 1", academie:true, statut:"Actif", ...(pre||{})} : etuBy(mat);
-  const specs = (P().specialites||[]).map(x=>`${x.intitule} (${x.code})`);
+  const specsN = niv => specsDuNiveau(niv).map(libSpec);
+  const specs = specsN(s.niveau);
   openSheet(`<h2>${isNew?"Nouvel étudiant":"Modifier "+esc(s.nom)}</h2>
   <form id="ef" class="form">
     ${isNew?`<p class="small muted">Le matricule sera généré automatiquement (${esc(P().prefixe)}XXXX).</p>`:`<p class="small num">Matricule : <b>${esc(s.matricule)}</b> (définitif)</p>`}
@@ -911,6 +964,7 @@ async function formEtu(mat, pre){
     <div class="g2">
       <label class="f" for="e_niv">Niveau<select id="e_niv">${opts(P().niveaux, s.niveau)}</select></label>
       <label class="f" for="e_sp">Spécialité<select id="e_sp">${opts(specs.includes(s.specialite)||!s.specialite?specs:[s.specialite,...specs], s.specialite, "Choisir…")}</select></label>
+      <label class="f" for="e_tf">Type de formation<select id="e_tf" required>${opts(typesPour(s.niveau, s.specialite), s.typeFormation||"", "À préciser…")}</select><span class="small muted">Comme sur le site de l'UVCI : initiale, continue, ou professionnelle (licences et masters professionnels).</span></label>
       <label class="f" for="e_tel">Téléphone / WhatsApp<input type="text" id="e_tel" inputmode="tel" maxlength="20" value="${esc(S.prive[mat]?.tel||"")}" placeholder="07 00 00 00 00"></label>
       <label class="f" for="e_st">Statut<select id="e_st">${opts(["Actif","Inactif"], s.statut||"Actif")}</select></label>
       <label class="f" for="e_di">Date d'inscription<input type="date" id="e_di" value="${esc(s.dateInscription||"")}"><span class="small muted">Fixe le jour d'échéance des mensualités. Vide : date du premier paiement d'inscription.</span></label>
@@ -928,9 +982,12 @@ async function formEtu(mat, pre){
     const d = S.etudiants.filter(x => x.matricule!==mat && ((n && normNom(x.nom)===n) || (t.length>=8 && (S.prive[x.matricule]?.tel||"").replace(/\D/g,"").endsWith(t.slice(-8)))));
     $("#dup").innerHTML = d.length ? `<div class="banner">Doublon possible : ${d.map(x=>esc(x.matricule+" · "+x.nom)).join(", ")}. Vérifiez avant d'enregistrer.</div>` : ""; };
   $("#e_n").oninput = chk; $("#e_tel").oninput = chk; chk();
+  const majTypes = () => { const t = typesPour($("#e_niv").value, $("#e_sp").value), v = $("#e_tf").value; $("#e_tf").innerHTML = opts(t, t.includes(v) ? v : (t.length===1 ? t[0] : ""), "À préciser…"); };
+  $("#e_niv").onchange = () => { const v = $("#e_sp").value, L = specsN($("#e_niv").value); $("#e_sp").innerHTML = opts(L, L.includes(v) ? v : "", "Choisir…"); majTypes(); };
+  $("#e_sp").onchange = majTypes;
   $("#ef").onsubmit = async ev => {
     ev.preventDefault();
-    const data = {nom:$("#e_n").value.trim().replace(/\s+/g," "), niveau:$("#e_niv").value, specialite:$("#e_sp").value, statut:$("#e_st").value, academie:$("#e_ac").checked, dateInscription:$("#e_di").value||"", majLe:nowISO()};
+    const data = {nom:$("#e_n").value.trim().replace(/\s+/g," "), niveau:$("#e_niv").value, specialite:$("#e_sp").value, typeFormation:$("#e_tf").value, statut:$("#e_st").value, academie:$("#e_ac").checked, dateInscription:$("#e_di").value||"", majLe:nowISO()};
     if (presidence()){ data.compte = $("#e_cp").value; data.exonere = $("#e_ex").value; data.motifExo = $("#e_mx").value.trim();
       if (data.compte){ const dj = S.etudiants.find(x=>x.compte===data.compte && x.matricule!==mat); if (dj) return toast(`Ce compte est déjà lié à ${dj.matricule} · ${dj.nom}.`); } }
     if (!data.nom){ toast("Le nom est obligatoire."); return; }
@@ -1618,7 +1675,7 @@ function formRapportHTML(r){
    <fieldset><legend>Identification du tuteur</legend>
     <label class="f" for="r_nom">Nom et prénoms du tuteur${req}<input type="text" id="r_nom" value="${esc(r.tuteurNom)}" maxlength="80"></label>
     <div class="g2"><label class="f" for="r_sp">Filière ou spécialité encadrée${req}<select id="r_sp">${opts(SPECS_FORM, r.specialite, "Choisir…")}</select></label>
-    <label class="f" for="r_niv">Niveau d’étude encadré${req}<select id="r_niv">${opts(["Licence 1","Licence 2","Licence 3"], r.niveau)}</select></label></div>
+    <label class="f" for="r_niv">Niveau d’étude encadré${req}<select id="r_niv">${opts(NIVEAUX_UVCI, r.niveau)}</select></label></div>
     <label class="f" for="r_per">Période couverte par le rapport${req}<input type="text" id="r_per" value="${esc(r.periode)}" maxlength="120" placeholder="Ex. : semaine du 10 au 16 novembre 2026"></label>
    </fieldset>
    <fieldset><legend>Informations sur la séance ou l’activité</legend>
@@ -1857,7 +1914,7 @@ function formCompte(uid, pre){
       <p class="hint">Chaque fonction donne automatiquement le rôle correspondant dans l'application. Les responsables de commission attribuent des tâches et convoquent des réunions pour leur commission uniquement.</p></fieldset>
     <label class="f" for="c_r">Rôle principal (espace affiché à la connexion)<select id="c_r">${opts(rolesListe.map(([k,r])=>[k,r.l]), c.role)}</select></label>
     <details ${(c.rolesSup||[]).length?"open":""}><summary class="small">Rôles supplémentaires (cumul de fonctions)</summary><div class="checks">${rolesListe.map(([k,r])=>`<label><input type="checkbox" name="c_rs" value="${k}" ${(c.rolesSup||[]).includes(k)?"checked":""}> ${esc(r.l)}</label>`).join("")}</div></details>
-    <div class="g2" id="c_tw"><label class="f" for="c_sp">Spécialité (tuteur ou délégué)<select id="c_sp">${opts(SPECS_FORM, c.specialite, "—")}</select></label><label class="f" for="c_nv">Niveau<select id="c_nv">${opts(["Licence 1","Licence 2","Licence 3"], c.niveau)}</select></label></div>
+    <div class="g2" id="c_tw"><label class="f" for="c_sp">Spécialité (tuteur ou délégué)<select id="c_sp">${opts(SPECS_FORM, c.specialite, "—")}</select></label><label class="f" for="c_nv">Niveau<select id="c_nv">${opts(NIVEAUX_UVCI, c.niveau)}</select></label></div>
     ${isNew?"":`<label class="row small"><input type="checkbox" id="c_a" ${c.actif!==false?"checked":""}> Accès actif (décocher pour bloquer immédiatement ce compte)</label>`}
     <p class="small" id="c_err" style="color:var(--bad)" role="alert"></p>
     <div class="row"><button class="btn primary" id="c_ok">${isNew?"Ajouter":"Enregistrer"}</button><button class="btn" data-close>Annuler</button></div>`);
@@ -1949,10 +2006,11 @@ function bind(v){
   const on = (s, ev, fn) => { const el = $(s); if (el) el[ev] = fn; };
   if (v==="etudiants"){
     on("#newEtu","onclick",()=>formEtu());
+    on("#tfLot","onclick",()=>typeFormationLot());
     on("#fq","oninput",e=>{ S.f.q=e.target.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{ render(); const i=$("#fq"); i.focus(); i.setSelectionRange(i.value.length,i.value.length); },250); });
-    on("#fniv","onchange",e=>{S.f.niveau=e.target.value;render();}); on("#fspec","onchange",e=>{S.f.spec=e.target.value;render();}); on("#fsit","onchange",e=>{S.f.situation=e.target.value;render();});
-    on("#expEtu","onclick",()=>exportCSV("CVPB_etudiants",["Matricule","Nom et prénoms","Niveau","Spécialité","Académie","Statut",...(can("tel.voir")?["Téléphone"]:[]),...(can("fin.voir")?["Total versé","Arriéré","Situation"]:[]),"Assiduité"],
-      S.etudiants.map(s=>{ const e=S.C.etu[s.matricule], p=S.C.peda[s.matricule]; return [s.matricule,s.nom,s.niveau,s.specialite,s.academie?"Oui":"Non",s.statut||"Actif",...(can("tel.voir")?[S.prive[s.matricule]?.tel||""]:[]),...(can("fin.voir")?[e.totalVerse,e.arriere,e.situation]:[]),p.assiduite==null?"":Math.round(p.assiduite*100)+"%"]; })));
+    on("#fniv","onchange",e=>{S.f.niveau=e.target.value;render();}); on("#fspec","onchange",e=>{S.f.spec=e.target.value;render();}); on("#fsit","onchange",e=>{S.f.situation=e.target.value;render();}); on("#ftf","onchange",e=>{S.f.type=e.target.value;render();});
+    on("#expEtu","onclick",()=>exportCSV("CVPB_etudiants",["Matricule","Nom et prénoms","Niveau","Spécialité","Type de formation","Académie","Statut",...(can("tel.voir")?["Téléphone"]:[]),...(can("fin.voir")?["Total versé","Arriéré","Situation"]:[]),"Assiduité"],
+      S.etudiants.map(s=>{ const e=S.C.etu[s.matricule], p=S.C.peda[s.matricule]; return [s.matricule,s.nom,s.niveau,s.specialite,s.typeFormation||"À préciser",s.academie?"Oui":"Non",s.statut||"Actif",...(can("tel.voir")?[S.prive[s.matricule]?.tel||""]:[]),...(can("fin.voir")?[e.totalVerse,e.arriere,e.situation]:[]),p.assiduite==null?"":Math.round(p.assiduite*100)+"%"]; })));
   }
   if (v==="registre"){
     on("#newEnc","onclick",()=>formEnc());
@@ -2295,6 +2353,7 @@ const AIDE_ID = {
   bGuide:"Cette visite guidée : la découverte de l'application ou l'explication de chaque bouton de l'écran affiché.",
   bVoir:"Voir l'application comme une autre personne (trésorier, tuteur, délégué, membre…) en lecture seule, ou passer à CVPB Académie.",
   notifOn:"Autoriser ce téléphone à afficher les notifications de CVPB Manager.",
+  tfLot:"Indiquer en une fois, pour plusieurs étudiants, leur type de formation : initiale, continue ou professionnelle.",
   echPrep:"Préparer les messages WhatsApp du jour : rappels à 7 jours et messages d'échéance. Ils s'ajoutent à « WhatsApp étudiants », prêts à envoyer en un geste.",
   evPub:"Publier le classement du mois : l'équipe le voit dans « Classement ». Vous pouvez le mettre à jour ensuite.",
   pgPrev:"Revenir à la période précédente du calendrier.", pgNext:"Passer à la période suivante du calendrier.",
