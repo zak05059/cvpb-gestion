@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-title" content="CVPB">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="modulepreload" href="app.js?v=32">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Rethink+Sans:wght@600;700&display=swap" rel="stylesheet">
+<link rel="modulepreload" href="app.js?v=34">
 <style>
 :root{
   /* Charte CVPB : violet du livre + vert de l'anneau, fond blanc légèrement lilas. Barre d'en-tête violette, navigation en onglets défilants, contenu en cartes. */
@@ -360,6 +360,8 @@ div.erow{cursor:default}
 .mc em{font-size:.66rem;color:var(--muted);font-style:normal}
 @media (max-width:520px){.mc{min-height:56px}.mc i{font-size:0;height:6px;padding:0;border-left:0;background:var(--c)}}
 .fp{margin:10px 0 0;padding:12px}
+html,body{background:#0c0b0f}
+:root[data-theme="light"],:root[data-theme="light"] body{background:#f4f3f6}
 /* =====================================================================
    CVPB MANAGER · CHARTE « INSTITUTION » (v27)
    Couleurs du logo : violet du livre (#6e0a79) et vert de l'anneau (#2e9b3f).
@@ -833,7 +835,7 @@ main{padding-bottom:120px}
   color-scheme:light;
 }
 body{font-family:var(--body);background:var(--bg)}
-:root:not([data-theme="light"]) body{background:radial-gradient(900px 500px at 85% -10%,rgba(168,240,79,.07),transparent 60%),radial-gradient(800px 500px at -10% 10%,rgba(224,140,240,.07),transparent 60%) fixed,var(--bg)}
+:root:not([data-theme="light"]) body{background:var(--bg)}
 h1,h2,h3,.pagehead h1,.hero h2{font-family:var(--body);letter-spacing:-.015em}
 .kpi .v,.meter b{font-family:var(--body);font-weight:700;letter-spacing:-.03em}
 
@@ -851,7 +853,7 @@ header.top::after{content:none}
 .quote{border-radius:16px;background:var(--surface-2)}
 
 /* Tuiles d'indicateurs (comme « Calories / Proteins / Carbs ») */
-.kpi{position:relative;overflow:hidden;padding:16px 16px 14px;gap:4px;background:linear-gradient(180deg,var(--surface) 35%,color-mix(in srgb,var(--neon-v) 10%,var(--surface)))}
+.kpi{position:relative;overflow:hidden;padding:16px 16px 14px;gap:4px;background:var(--surface)}
 .kpi.g{background:linear-gradient(180deg,var(--surface) 35%,color-mix(in srgb,var(--neon) 11%,var(--surface)))}
 .kpi.warn{background:linear-gradient(180deg,var(--surface) 35%,color-mix(in srgb,var(--neon-a) 11%,var(--surface)))}
 .kpi.bad{background:linear-gradient(180deg,var(--surface) 35%,color-mix(in srgb,var(--bad) 14%,var(--surface)))}
@@ -1063,11 +1065,114 @@ body.apercu-on header.top{box-shadow:inset 0 -2px 0 #ffc95c}
 @media (prefers-reduced-motion:reduce){ #visite .vs-trou,#visite .vs-carte,#visite .vs-barre i{transition:none} #visiteInvite{animation:none} }
 @media (pointer:coarse){ #visite .vs-nav .btn{min-height:44px} }
 
+/* =====================================================================
+   v33 · MotionSites (Agent Wave) appliqué à CVPB Manager
+   ===================================================================== */
+::selection{background:color-mix(in srgb,var(--neon) 30%,transparent)}
+.page-grain{position:fixed;inset:0;z-index:1200;pointer-events:none;opacity:.32;background-size:200px 200px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E")}
+:root[data-theme="light"] .page-grain{opacity:.16}
+.appear{animation-duration:1.05s;animation-fill-mode:both;animation-timing-function:cubic-bezier(.16,1,.3,1);animation-delay:var(--d,.08s)}
+.appear--scale{animation-name:in-scale}.appear--soft{animation-name:in-soft}.appear--mask{animation-name:in-mask}.appear--btn{animation-name:in-btn}.appear--stat{animation-name:in-stat}
+.appear.is-in{animation:none;opacity:1;transform:none;filter:none}
+@keyframes in-scale{from{opacity:0;transform:scale(.84)}}
+@keyframes in-soft{from{opacity:0;transform:translateY(14px)}}
+@keyframes in-mask{from{opacity:0;transform:translateY(40%);filter:blur(8px)}}
+@keyframes in-btn{from{opacity:0;transform:translateY(18px) scale(.94)}}
+@keyframes in-stat{from{opacity:0;transform:translateY(20px)}}
+@media (prefers-reduced-motion:reduce){.appear{animation:none!important;opacity:1;transform:none;filter:none}}
+
+/* Hors session : l'écran de connexion occupe toute la page (pas de barre latérale vide) */
+body.hors-session .side,body.hors-session header.top,body.hors-session #bnav,body.hors-session #fabDesk,body.hors-session #crumb{display:none!important}
+body.hors-session .app{display:block}
+body.hors-session .workspace,body.hors-session main#main{max-width:none;padding:0;margin:0}
+.lgw{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto;background:#08070a;color:#f3f0f6}
+.lgw #vague{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.lgw .lg-scrim{position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(8,7,10,.3) 0%,rgba(8,7,10,0) 16%,rgba(8,7,10,0) 40%,rgba(8,7,10,.9) 56%,#08070a 80%)}
+.lg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px clamp(20px,4vw,40px) 10px}
+.lg-logo{display:inline-flex;align-items:center;gap:10px;font-size:16px}
+.lg-logo img{width:36px;height:36px;border-radius:50%;background:#fff;padding:2px}
+.lg-logo b{font-family:"Orbitron",var(--body);font-weight:600;letter-spacing:.02em}.lg-logo b span{font-weight:400;color:#c4bccb}
+.lg-meta{font-size:13px;color:rgba(243,240,246,.6)}
+.lg-hero{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:8px 20px clamp(28px,6vh,72px);gap:16px;max-width:860px;margin:0 auto;width:100%}
+.lgw h1{font-family:var(--body);font-weight:600;font-size:clamp(38px,7.4vw,80px);line-height:.98;letter-spacing:-.04em;margin:0;color:#f3f0f6;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+.lg-line{display:block;padding:.04em .12em .1em}
+.lgw h1 em{font-style:normal;color:var(--neon)}
+.lg-sub{max-width:30rem;font-size:15.5px;line-height:1.55;color:rgba(243,240,246,.7);text-shadow:0 2px 18px rgba(0,0,0,.6);text-wrap:pretty}
+.gbtn-w{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:6px 8px 6px 6px;border-radius:999px;border:1px solid #fff;cursor:pointer;font:600 15px/1 var(--body);letter-spacing:-.01em;color:#111013;background:linear-gradient(180deg,#ffffff 0%,#f1eef4 50%,#ddd6e2 100%);box-shadow:inset 0 1px 0 #fff,0 10px 26px rgba(0,0,0,.45);transition:transform .2s var(--ease-out,ease),background .3s}
+.gbtn-w:hover{background:linear-gradient(180deg,#fff 0%,#f8f6fa 50%,#e8e2ec 100%)}
+.gbtn-w:active{transform:scale(.97)}
+.gbtn-w:disabled{opacity:.6;cursor:progress}
+.gbtn-w .g-chip{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
+.gbtn-w .g-chip svg{width:22px;height:22px}
+.gbtn-w .g-arrow{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#111013;color:var(--neon);transition:transform .3s cubic-bezier(.16,1,.3,1)}
+.gbtn-w .g-arrow svg{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){.gbtn-w:hover .g-arrow{transform:translateX(2px) rotate(-45deg)}}
+.lg-err{min-height:1px;margin:0;color:#ff9a9a;font-size:13.5px;max-width:30rem}
+.lg-err:empty{display:none}
+.lg-foot{margin:0;font-size:12.5px;color:rgba(243,240,246,.55);max-width:34rem;text-wrap:pretty}
+.lg-foot b{color:rgba(243,240,246,.85)}
+.lg-hero #inst,.lg-hero .install{margin-top:4px}
+.lg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px clamp(20px,6vw,72px) max(28px,env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.08)}
+.lg-stats div{display:grid;gap:2px;text-align:center}
+.lg-stats b{font-family:var(--body);font-weight:600;font-variant-numeric:tabular-nums;font-size:clamp(18px,2.4vw,24px);letter-spacing:-.02em;color:#f3f0f6}
+.lg-stats span{font-size:12px;color:rgba(243,240,246,.55)}
+@media (max-width:600px){.lg-meta{display:none}.lg-stats span{font-size:11px}}
+
+/* =====================================================================
+   v34 · Charte graphique CVPB v2 (couleurs mesurées sur le logo, Onest + Rethink Sans)
+   Nuit par défaut. Le violet dit « c'est la CVPB », le vert dit « allez-y / c'est fait ».
+   ===================================================================== */
+:root,:root[data-theme="dark"]{
+  --bg:#0B0A0E; --surface:#16141B; --surface-2:#1E1B24; --surface-3:#27232E; --ink:#F3F0F6; --muted:#A9A1B2; --line:#2A2531; --line-2:#3A3444;
+  --neon:#9CF06A; --neon-2:#86DB57; --neon-ink:#0B0A0E; --neon-v:#E59CEF; --neon-v-ink:#0B0A0E; --neon-a:#FFC25C;
+  --violet:#E59CEF; --violet-2:#D27FE0; --violet-ink:#0B0A0E; --violet-soft:#2A1630;
+  --vert:#6DDB86; --vert-2:#5BC874; --vert-soft:#14281B; --vert-vif:#9CF06A;
+  --ok:#6DDB86; --ok-soft:#14281B; --warn:#FFC25C; --warn-soft:#33270F; --bad:#FF8A8A; --bad-soft:#3A1716; --info:#8CBDFF; --info-soft:#17233A;
+  --side:#100E14; --side-2:#16141B; --side-ink:#F3F0F6; --side-muted:#A9A1B2;
+  --trait-champ:#6B6375;
+  --body:"Onest",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --display:"Rethink Sans","Onest",ui-sans-serif,system-ui,sans-serif;
+  --tech:var(--display); --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#F6F7F8; --surface:#FFFFFF; --surface-2:#F0F2F3; --surface-3:#E6E9EB; --ink:#17121C; --muted:#5E5767; --line:#E1DCE6; --line-2:#CFC8D6;
+  --neon:#1E7A31; --neon-2:#17652A; --neon-ink:#FFFFFF; --neon-v:#820B89; --neon-v-ink:#FFFFFF; --neon-a:#8F5200;
+  --violet:#820B89; --violet-2:#6A0870; --violet-ink:#FFFFFF; --violet-soft:#F4E7F6;
+  --vert:#1E7A31; --vert-2:#17652A; --vert-soft:#E4F4E7; --vert-vif:#30A346;
+  --ok:#1E7A31; --ok-soft:#E4F4E7; --warn:#8F5200; --warn-soft:#FBF0D9; --bad:#B42727; --bad-soft:#FBE7E5; --info:#1A5FB4; --info-soft:#E6EFFB;
+  --side:#16141B; --side-2:#1E1B24; --side-ink:#F3F0F6; --side-muted:#A9A1B2;
+  --trait-champ:#8C8495;
+  color-scheme:light;
+}
+html,body{background:var(--bg)}
+:root[data-theme="light"],:root[data-theme="light"] body{background:var(--bg)}
+body{font-family:var(--body)}
+h1,h2,h3,.pagehead h1,.kpi .v,.meter b,.hero h2,.brand h1,.side .sb b,#splash h1{font-family:var(--display);letter-spacing:-.01em}
+.brand h1,.side .sb b,#splash h1{letter-spacing:-.01em;font-weight:700}
+.lg-logo b{font-family:var(--display);letter-spacing:-.01em;font-weight:700}
+.kpi .v,.meter b,table td.num,.num{font-variant-numeric:tabular-nums}
+/* bords des champs : 3:1 au moins (charte « trait-champ ») */
+input:not([type=checkbox]):not([type=radio]),select,textarea{border-color:var(--trait-champ)}
+/* bouton principal : jeton « action » de la charte (vert profond le jour, vert numérique la nuit) */
+.btn.primary,.btn.vert{background:var(--neon);border-color:var(--neon);color:var(--neon-ink)}
+:root[data-theme="light"] .btn.primary:hover,:root[data-theme="light"] .btn.vert:hover{background:var(--neon-2);border-color:var(--neon-2);color:#fff}
+::selection{background:color-mix(in srgb,var(--violet) 30%,transparent)}
+:root[data-theme="light"] :focus-visible{outline-color:var(--violet)}
+:root:not([data-theme="light"]) :focus-visible{outline-color:var(--neon)}
+#splash .anneau circle{stroke:var(--neon)}
+#splash .spbar i{background:linear-gradient(90deg,var(--violet),var(--neon))}
+.lgw{background:#0B0A0E}
+.lgw .lg-scrim{background:linear-gradient(180deg,rgba(11,10,14,.3) 0%,rgba(11,10,14,0) 16%,rgba(11,10,14,0) 40%,rgba(11,10,14,.9) 56%,#0B0A0E 80%)}
+.gbtn-w .g-arrow{color:#9CF06A}
+
 </style>
 <script>try{var t=localStorage.getItem("cvpb-theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#main" onclick="event.preventDefault();var m=document.getElementById('main');m.setAttribute('tabindex','-1');m.focus();">Aller au contenu</a>
+<div class="page-grain" aria-hidden="true"></div>
 <div id="splash" aria-hidden="true">
   <div class="sp3d"><svg class="anneau" viewBox="0 0 120 120"><circle cx="60" cy="60" r="54"/></svg><img src="icon-192.png" alt=""></div>
   <h1 class="spt" data-txt="CVPB MANAGER">CVPB MANAGER</h1><p>Communauté Virtuelle de Port-Bouët</p><div class="spbar"><i></i></div>
@@ -1113,6 +1218,6 @@ body.apercu-on header.top{box-shadow:inset 0 -2px 0 #ffc95c}
   setTimeout(function(){ montre(""); }, 8000);
 })();
 </script>
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>

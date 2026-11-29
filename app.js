@@ -443,7 +443,9 @@ function rendu(){
   $("#bnav").hidden = true; if ($("#avatar")) $("#avatar").hidden = true;
   if (S.sansConfig){ $("#tabs").innerHTML=""; main.innerHTML = gate("Configuration à terminer", "Le fichier <b>firebase-config.js</b> contient encore les valeurs d'exemple. Remplacez-les par la configuration de votre projet Firebase (voir le guide LISEZ-MOI)."); return; }
   if (!S.authPret){ main.innerHTML = skel(); return; }
+  document.body.classList.toggle("hors-session", !S.uid);
   if (!S.uid){ $("#tabs").innerHTML=""; $("#who").innerHTML=""; $("#bell").hidden = true; if ($("#search")) $("#search").hidden = true; espace(false); renderLogin(main); return; }
+  Vague.arreter();
   $("#bell").hidden = false; if ($("#search")) $("#search").hidden = false;
   if (!S.loaded.moi){ main.innerHTML = skel(); return; }
   const c = compte();
@@ -489,22 +491,75 @@ const btnDeco = () => `<button class="btn" id="deco">Se déconnecter</button>`;
 function bindDeco(){ $("#deco") && ($("#deco").onclick = () => S.fb.compte.deconnexion().then(()=>location.reload())); }
 const MSG_AUTH = c => ({"auth/popup-closed-by-user":"Connexion annulée.","auth/network-request-failed":"Pas de connexion internet. La connexion nécessite le réseau.","auth/unauthorized-domain":"Cette adresse n'est pas autorisée dans Firebase (Authentication > Paramètres > Domaines autorisés).","auth/operation-not-allowed":"La connexion Google n'est pas activée dans Firebase (Authentication > Sign-in method > Google).","auth/too-many-requests":"Trop de tentatives. Patientez quelques minutes.","auth/user-disabled":"Ce compte Google a été désactivé."}[c] || "Connexion impossible pour l'instant. Réessayez.");
 const G_ICONE = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+/* Connexion : structure « Agent Wave » (MotionSites) aux couleurs de la CVPB ; vague dessinée (pas de vidéo, économise les données) */
 function renderLogin(main){
-  main.innerHTML = `<div class="login"><img class="lg" src="icon-512.png" alt="Logo de la Communauté Virtuelle de Port-Bouët">
-    <div><h2>Bienvenue</h2><p class="muted">CVPB Manager · Communauté Virtuelle de Port-Bouët · CVPB Académie</p></div>
-    <div class="form card">
-      <button class="btn gbtn" id="gLogin" type="button">${G_ICONE} Se connecter avec Google UVCI</button>
-      <p class="small muted">Utilisez votre adresse <b>@${esc(DOMAINE())}</b>. Les autres comptes Google sont refusés.</p>
-      <p class="small" id="l_err" style="color:var(--bad)" role="alert">${esc(S.erreurConnexion||"")}</p>
-      <p class="small muted">Pas encore d'accès ? Demandez au président de la CVPB de vous ajouter avec votre adresse UVCI.</p>
+  const premiere = !S.loginVu; S.loginVu = true;
+  const ap = (cls, d, extra="") => `class="${cls} appear ${premiere ? "" : "is-in"}" style="--d:${d}s${extra}"`;
+  main.innerHTML = `<section class="lgw" aria-labelledby="lgT">
+    <canvas id="vague" aria-hidden="true"></canvas><div class="lg-scrim" aria-hidden="true"></div>
+    <header class="lg-head"><span ${ap("lg-logo appear--scale", .08)}><img src="icon-192.png" alt=""><b>CVPB <span>Manager</span></b></span><span ${ap("lg-meta appear--soft", .2)}>Communauté Virtuelle de Port-Bouët</span></header>
+    <div class="lg-hero">
+      <h1 id="lgT"><span ${ap("lg-line appear--mask", .42)}>Organiser, suivre,</span><span ${ap("lg-line appear--mask", .62)}><em>rendre compte.</em></span></h1>
+      <p ${ap("lg-sub appear--soft", .82, ";animation-duration:1.25s")}>Registre, caisse, tutorat, consignes et rapports de la CVPB, réunis dans un seul espace de travail.</p>
+      <button ${ap("gbtn-w appear--btn", .96)} id="gLogin" type="button"><span class="g-chip">${G_ICONE}</span>Continuer avec UVCI<span class="g-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+      <p class="lg-err" id="l_err" role="alert">${esc(S.erreurConnexion||"")}</p>
+      <p ${ap("lg-foot appear--soft", 1.1)}>Adresse <b>@${esc(DOMAINE())}</b> uniquement. Pas encore d'accès ? Demandez au président de la CVPB de vous ajouter.</p>
+      ${installHTML()}
     </div>
-    ${installHTML()}</div>`;
+    <footer class="lg-stats">
+      <div ${ap("appear--stat", 1.12)}><b>7</b><span>pôles de travail</span></div>
+      <div ${ap("appear--stat", 1.28)}><b>4 niveaux</b><span>du membre à la Présidence</span></div>
+      <div ${ap("appear--stat", 1.44)}><b>UVCI</b><span>connexion par compte étudiant</span></div>
+    </footer></section>`;
   bindInstall();
   $("#gLogin").onclick = async () => {
     $("#l_err").textContent = ""; $("#gLogin").disabled = true;
     try { await S.fb.compte.connexionGoogle(); }
     catch(err){ $("#l_err").textContent = MSG_AUTH(err?.code); $("#gLogin").disabled = false; }
   };
+  if (premiere) entrees(main);
+  Vague.lancer();
+}
+const Vague = {
+  raf: 0, c: null,
+  lancer(){
+    const c = $("#vague"); if (!c) return;
+    if (this.c === c && this.raf) return;
+    this.arreter(); this.c = c;
+    const x = c.getContext("2d"), fixe = matchMedia("(prefers-reduced-motion: reduce)").matches, dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const taille = () => { c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr; };
+    taille(); this.rs = taille; addEventListener("resize", taille);
+    const etroit = innerWidth < 600, L = etroit ? 18 : 22, P = etroit ? 40 : 80;
+    const dessin = t => {
+      const W = c.width, H = c.height, e = W / dpr < 700; x.clearRect(0, 0, W, H);
+      for (let i = 0; i < L; i++){
+        const k = i / (L - 1), y0 = H * (0.06 + k * (e ? 0.2 : 0.27)), amp = H * (e ? 0.02 + 0.04 * k : 0.035 + 0.065 * k), ray = (0.8 + 1.9 * k) * dpr;
+        /* du violet CVPB (haut) au vert lime (bas) */
+        const r = Math.round(229 + (156 - 229) * k), g = Math.round(156 + (240 - 156) * k), b = Math.round(239 + (106 - 239) * k);
+        x.fillStyle = `rgba(${r},${g},${b},${0.22 + 0.7 * k})`;
+        for (let j = 0; j <= P; j++){
+          const u = j / P, px = u * W, py = y0 + Math.sin(u * 6.2 + t * 0.0006 + i * 0.35) * amp + Math.sin(u * 2.1 - t * 0.0004 + i * 0.2) * amp * 0.6;
+          x.beginPath(); x.arc(px, py, ray, 0, 6.283); x.fill();
+        }
+      }
+    };
+    if (fixe) { dessin(4000); return; }
+    let avant = 0;
+    const boucle = t => { if (!c.isConnected || document.hidden) { this.raf = 0; return; } if (t - avant >= 33) { avant = t; dessin(t); } this.raf = requestAnimationFrame(boucle); };
+    this.raf = requestAnimationFrame(boucle);
+  },
+  arreter(){ cancelAnimationFrame(this.raf); this.raf = 0; if (this.rs) removeEventListener("resize", this.rs); this.rs = null; }
+};
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#vague")) Vague.lancer(); });
+/* Entrées « appear » à sécurité intégrée : l'état final reste visible si l'animation ne tourne pas */
+function entrees(racine){
+  const E = racine.querySelectorAll(".appear");
+  E.forEach(el => el.addEventListener("animationend", e => { if (e.target === el) el.classList.add("is-in"); }, {once:true}));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const ok = [...E].some(el => (el.getAnimations ? el.getAnimations() : []).some(a => a.playState === "running" || a.playState === "finished"));
+    if (!ok) E.forEach(el => el.classList.add("is-in"));
+  }));
+  setTimeout(() => E.forEach(el => el.classList.add("is-in")), 2600);
 }
 /* ---- Installation sur le téléphone ---- */
 let invite = null;
