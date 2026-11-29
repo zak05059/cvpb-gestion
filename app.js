@@ -420,7 +420,7 @@ async function marquerLu(){
 
 /* ======== Rendu ======== */
 let rq=false;
-function queueRender(){ if (rq) return; rq=true; requestAnimationFrame(()=>{ rq=false; if (!$("#overlay").classList.contains("open")) render(); else majBadge(); }); }
+function queueRender(){ if (rq) return; rq=true; requestAnimationFrame(()=>{ rq=false; if (!$("#overlay").classList.contains("open") && !window.__visite) render(); else majBadge(); }); }
 function recalc(){
   S.C = calculer({params:S.params, etudiants:S.etudiants, encaissements:S.encaissements, depots:S.depots, operations:S.operations, seances:S.seances, notes:S.notes, formations:S.formations, pointagesTut:S.pointagesTut}, today());
   S.T = statsTutorat(S.tut, S.comptes, S.C.today);
@@ -529,6 +529,7 @@ function vCompte(){
     <h3>Notifications du téléphone</h3>
     ${perm==="granted"?'<p class="small">Activées : vous serez prévenu des nouvelles actions qui vous concernent.</p>':perm==="denied"?'<p class="small">Bloquées dans les réglages du navigateur. Autorisez les notifications pour ce site pour les recevoir.</p>':perm==="indisponible"?'<p class="small muted">Non disponibles sur cet appareil.</p>':'<button class="btn" id="notifOn" type="button">Activer les notifications</button>'}
     <p class="small muted">Elles arrivent quand l'application est ouverte ou en arrière-plan. Ouvrez-la au moins une fois par jour pour rester à jour.</p></div>
+  <div class="card"><h3>Aide et interfaces</h3><p class="small muted">La visite guidée explique l'application et chaque bouton de l'écran affiché.${S.moi?.role==="president"?" « Voir comme… » ouvre l'interface d'une autre fonction ou d'une personne, en lecture seule.":""}</p><div class="row"><button class="btn" type="button" id="cpVisite">Lancer la visite guidée</button>${S.moi?.role==="president"||rolesDe(S.moi||{}).length>1?`<button class="btn" type="button" id="cpVoir">${S.moi?.role==="president"?"Voir comme…":"Changer d'espace"}</button>`:""}</div></div>
   <div class="card"><h3>Apparence</h3><div class="subtabs" role="group" aria-label="Thème">${[["dark","Sombre"],["light","Clair"],["auto","Automatique"]].map(([k,l])=>`<button data-theme-set="${k}" aria-pressed="${(localStorage.getItem("cvpb-theme")||"dark")===k}">${l}</button>`).join("")}</div></div>
   <div class="card"><h3>Session</h3><p class="small muted">Vous restez connecté sur cet appareil. Déconnectez-vous si le téléphone est partagé.</p><div class="row">${btnDeco()}</div></div>`;
 }
@@ -561,6 +562,7 @@ window.addEventListener("unhandledrejection", ev => { if (ev.reason?.code==="ape
 
 function bindCompte(){
   bindInstall(); bindDeco();
+  $("#cpVisite") && ($("#cpVisite").onclick = () => menuVisite()); $("#cpVoir") && ($("#cpVoir").onclick = () => ouvrirInterfaces());
   document.querySelectorAll("[data-espace]").forEach(b => b.onclick = () => { localStorage.setItem("cvpb-espace", b.dataset.espace); location.hash = b.dataset.espace==="tuteur" ? "t-accueil" : "accueil"; location.reload(); });
   document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { try { localStorage.setItem("cvpb-theme", b.dataset.themeSet); } catch(e){} appliquerTheme(); render(); });
   $("#notifOn") && ($("#notifOn").onclick = async () => { try { await Notification.requestPermission(); } catch(e){} render(); });
@@ -2032,6 +2034,7 @@ function navigation(items, courant, principaux){
   const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
   let fd = $("#fabDesk"); if (!fd){ fd = document.createElement("button"); fd.id = "fabDesk"; fd.type = "button"; fd.className = "fabdesk"; fd.setAttribute("aria-label", "Actions rapides"); fd.innerHTML = ICO.nouveau + "<span>Actions rapides</span>"; document.body.appendChild(fd); }
   fd.setAttribute("aria-expanded","false"); fd.onclick = () => { if (document.body.classList.contains("menu-ouvert")) return closeSheet(); actionsRapides(); fd.setAttribute("aria-expanded","true"); };
+  majEntete(); inviterVisite();
 }
 /* Inclinaison 3D au survol (souris uniquement, coupée si l'appareil demande moins d'animations) */
 (() => {
@@ -2056,6 +2059,359 @@ function principauxDe(r){
     delegue:["accueil","delegues","programme","consignes"],
     responsable:["accueil","programme","taches","equipe"], membre:["accueil","programme","taches","equipe"]
   })[r] || ["accueil","taches","consignes","notifications"];
+}
+
+
+/* =====================================================================
+   v32 · Centre des interfaces (« Voir comme… » en lecture seule) et visite guidée
+   ===================================================================== */
+const SVG_OEIL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const SVG_AIDE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 4"/><path d="M12 17.6h.01"/></svg>`;
+
+/* Boutons « Voir comme / changer d'interface » et « Visite guidée » dans l'en-tête */
+function majEntete(){
+  const who = document.querySelector("header.top .who"); if (!who) return;
+  const ref = $("#search") || $("#bell");
+  if (!$("#bGuide")){ const b = document.createElement("button"); b.type = "button"; b.className = "bell"; b.id = "bGuide"; b.setAttribute("aria-label","Visite guidée : explication des boutons"); b.title = "Visite guidée"; b.innerHTML = SVG_AIDE; who.insertBefore(b, ref); b.onclick = () => menuVisite(); }
+  const reel = S.moi, voit = reel && (reel.role==="president" || rolesDe(reel).length>1);
+  let v = $("#bVoir");
+  if (!v){ v = document.createElement("button"); v.type = "button"; v.className = "bell"; v.id = "bVoir"; v.innerHTML = SVG_OEIL; who.insertBefore(v, $("#bGuide")); v.onclick = () => ouvrirInterfaces(); }
+  v.hidden = !voit;
+  const lib = reel?.role==="president" ? "Voir comme… (autres interfaces en lecture seule)" : "Changer d'espace";
+  v.setAttribute("aria-label", lib); v.title = lib;
+  v.classList.toggle("on", !!apercu());
+}
+
+/* Bandeau permanent pendant un aperçu */
+function majApercu(){
+  const a = window.CVPB_APERCU?.(), ws = document.querySelector(".workspace");
+  document.body.classList.toggle("apercu-on", !!a);
+  let ban = $("#apercuBan");
+  if (!a){ if (ban) ban.remove(); return; }
+  if (!ws) return;
+  if (!ban){ ban = document.createElement("div"); ban.id = "apercuBan"; ban.setAttribute("role","status"); ws.insertBefore(ban, $("#main")); }
+  const html = `<span class="ab-ic">${SVG_OEIL}</span><span class="ab-tx"><b>Aperçu en lecture seule · ${esc(a.texte)}</b><small>Vous voyez cet espace comme la personne le voit. Rien n'est enregistré ni envoyé.</small></span><span class="ab-act"><button type="button" class="btn sm" id="abChg">Changer</button><button type="button" class="btn sm primary" id="abQuit">Quitter l'aperçu</button></span>`;
+  if (ban.dataset.k !== a.texte){ ban.innerHTML = html; ban.dataset.k = a.texte; }
+  $("#abChg").onclick = () => ouvrirInterfaces();
+  $("#abQuit").onclick = () => a.quitter();
+}
+
+async function ouvrirInterfaces(){
+  let cfg; try { cfg = await window.CVPB_INTERFACES(); } catch(e){ cfg = null; }
+  if (!cfg) return toast("Interfaces indisponibles pour le moment.");
+  const president = S.moi?.role==="president";
+  const carte = (ic, nom, sous, attrs, actif) => `<button type="button" class="ifc" ${attrs} ${actif?'aria-current="true"':""}><span class="ifc-ic">${ic}</span><span><b>${esc(nom)}</b><small>${esc(sous||"")}</small></span>${actif?'<span class="pill ok">Affiché</span>':""}</button>`;
+  const accueil = () => {
+    openSheet(`<div class="spread"><h2>${president?"Voir comme…":"Changer d'interface"}</h2><button class="btn ghost" data-close>Fermer</button></div>
+      <p class="small muted">${esc(cfg.intro||"")}</p>
+      <p class="gl">Applications</p><div class="ifgrid">${(cfg.apps||[]).map((x,i)=>carte(x.ico, x.nom, x.ici?"Vous y êtes":x.sous, `data-app="${i}"`, x.ici)).join("")}</div>
+      ${(cfg.groupes||[]).map((g,gi)=>`<p class="gl">${esc(g.titre)}</p>${g.note?`<p class="small muted">${esc(g.note)}</p>`:""}<div class="ifgrid">${g.items.map((it,i)=>carte(it.ico, it.nom, it.sous, `data-g="${gi}" data-i="${i}"`, it.actif)).join("")}</div>`).join("")}`);
+    $("#sheet").querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const x = cfg.apps[+b.dataset.app]; if (x.ici) return closeSheet(); location.href = x.url; });
+    $("#sheet").querySelectorAll("[data-g]").forEach(b => b.onclick = () => choisir(cfg.groupes[+b.dataset.g].items[+b.dataset.i]));
+  };
+  const choisir = async it => {
+    if (!it.choisir) return it.appliquer && it.appliquer();
+    const L = await it.choisir();
+    const liste = q => { q = normNom(q||""); const F = L.filter(p => !q || normNom(p.nom+" "+(p.sous||"")).includes(q)).slice(0,80);
+      return (it.sansPersonne ? carte("◈", "Vue générale du rôle", "Sans choisir de personne : l'espace type de cette fonction", `data-p="-1"`) : "")
+        + (F.length ? F.map(p=>carte(esc(initiales(p.nom)), p.nom, p.sous, `data-p="${L.indexOf(p)}"`)).join("") : `<div class="empty">Personne n'occupe encore ce rôle.</div>`); };
+    openSheet(`<div class="spread"><h2>${esc(it.nom)}</h2><button class="btn ghost" id="ifRet">Retour</button></div>
+      <p class="small muted">Choisissez la personne dont vous voulez voir l'espace. L'aperçu est en lecture seule : vous ne pouvez rien modifier à sa place.</p>
+      ${L.length>6?`<label class="f" for="ifQ">Rechercher<input type="search" id="ifQ" placeholder="Nom ou adresse" autocomplete="off"></label>`:""}
+      <div class="ifgrid" id="ifL">${liste("")}</div>`);
+    const brancher = () => $("#ifL").querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const i = +b.dataset.p; closeSheet(); it.appliquer(i<0 ? null : L[i]); });
+    brancher(); $("#ifRet").onclick = accueil;
+    $("#ifQ") && ($("#ifQ").oninput = e => { $("#ifL").innerHTML = liste(e.target.value); brancher(); });
+  };
+  accueil();
+}
+
+/* ---------- Visite guidée ---------- */
+const AIDE_ECRANS = {
+  accueil:["Tableau de bord","Vue d'ensemble de ce qui vous concerne : indicateurs clés, alertes à traiter, programme de la semaine et accès rapides. Chaque fonction voit les chiffres de son rôle."],
+  programme:["Programme","Le calendrier de toute la communauté : séances de l'Académie, tutorat, activités de la communauté et réunions. Chacun programme ce qui relève de sa fonction ; une séance validée est annoncée aux étudiants dans CVPB Académie."],
+  notifications:["Alertes et notifications","Tout ce qui s'est passé et tout ce qui attend une action, filtré selon votre rôle."],
+  decisions:["Décisions","Le circuit des décisions du bureau : émise, examinée par le Secrétariat général, confiée, exécutée. Tout est historisé."],
+  consignes:["Consignes","Les instructions de la Présidence aux responsables, avec suivi : lue, en cours, faite. Chaque responsable rend compte ici."],
+  taches:["Tâches","Tâches confiées à une personne ou à une équipe, avec échéance et statut. Un responsable n'agit que dans sa commission."],
+  reunions:["Réunions","Convocations, présences, compte rendu et suites à donner : chaque réunion doit produire des décisions, des responsables et des échéances."],
+  organigramme:["Organigramme","Qui fait quoi dans la CVPB : fonctions, commissions et comptes ouverts."],
+  audit:["Journal d'audit","La trace des actions importantes : qui, quoi, quand. On ne peut qu'y ajouter, jamais effacer."],
+  equipe:["Rapports et redevabilité","Les membres rendent compte à leur responsable, les responsables au Secrétariat général, puis à la Présidence. Les chargés de l'organisation d'une activité y déposent leur rapport d'activité."],
+  synthese:["Synthèses et rapports","La synthèse hebdomadaire consolidée pour la Présidence : tutorat, accompagnement, difficultés et propositions."],
+  rapports:["Rapports PDF","Des rapports prêts à imprimer ou à partager : activité, finances, fiches étudiants."],
+  evaluations:["Évaluations","L'évaluation mensuelle des responsables : une part automatique calculée sur le travail réel, et l'appréciation de la Présidence."],
+  classement:["Classement","Le classement de l'équipe selon l'évaluation du mois."],
+  catalogue:["Catalogue des formations","Les formations de la CVPB Académie : formateurs affectés, modules, évaluations et coefficients."],
+  pedagogie:["Suivi pédagogique","Le pointage des séances, les notes par évaluation, leur validation, puis leur publication dans CVPB Académie."],
+  suivi:["Suivi des étudiants","Les rapports hebdomadaires des tuteurs, leur validation par le Responsable des Tuteurs, leur exploitation par l'Accompagnement et le contrôle du Secrétariat général."],
+  delegues:["Délégués de spécialité","Les demandes de cours, les cours à expliquer et les rapports hebdomadaires des délégués, contrôlés par visas."],
+  aides:["Demandes d'aide des étudiants","Les questions envoyées depuis CVPB Académie à un formateur ou aux tuteurs d'une spécialité, et la compréhension moyenne (0 à 10) de chaque séance."],
+  tutorat:["Anciens rapports de séance","L'historique des rapports de séance des tuteurs, dans l'ancien format."],
+  etudiants:["Étudiants","Le registre des membres de la CVPB : matricule, niveau, spécialité, statut et situation. La fiche de chaque étudiant réunit paiements, assiduité et notes."],
+  registre:["Registre des encaissements","Toutes les recettes, numérotées et inaltérables : une erreur s'annule avec un motif, puis se ressaisit."],
+  cotisations:["Suivi des cotisations","La situation de chaque étudiant mois par mois : inscription, mensualités payées, arriérés, exonérations."],
+  tshirts:["T-shirts","Les tailles choisies par les étudiants, le bon de commande par taille, puis le suivi de la remise."],
+  caisse:["Caisse","Le solde, les dépôts des encaissements, les entrées et sorties justifiées, et le livre de caisse."],
+  depots:["Mes dépôts à la caisse","Déclarer la remise à la caisse de l'argent encaissé, pour que le registre et la caisse concordent."],
+  messages:["WhatsApp étudiants","Des messages préparés automatiquement (reçus, absences, notes, rappels) à envoyer aux étudiants sur WhatsApp en un geste."],
+  admin:["Administration","Comptes et rôles, paramètres (montants, mois de cotisation), journal, import et éditeur de données réservé à la Présidence."],
+  compte:["Mon compte","Votre profil, vos fonctions, l'espace affiché, l'application sur le téléphone, les notifications et le thème."],
+  "t-accueil":["Mon tableau de bord","Votre résumé de tuteur : rapport de la semaine, étudiants suivis, prochaines séances et consignes."],
+  "t-programme":["Programme","Le calendrier de la communauté, avec vos séances de tutorat."],
+  "t-aides":["Demandes d'aide","Les questions des étudiants de votre spécialité. Répondez par écrit ou proposez une séance."],
+  "t-hebdo":["Rapport de la semaine","Votre rapport hebdomadaire obligatoire : activités, présences, difficultés des étudiants. Il est validé par le Responsable des Tuteurs."],
+  "t-rapports":["Mes rapports","Vos rapports hebdomadaires et leur statut : soumis, validé, retourné pour correction."],
+  "t-etudiants":["Mes étudiants","Les étudiants qui vous sont affectés et leur assiduité au tutorat."],
+  "t-consignes":["Consignes","Les consignes de la Présidence qui vous concernent, à marquer lues puis faites."],
+  "t-delegues":["Délégués de mon groupe","Les rapports des délégués de votre groupe, à viser."],
+  "t-taches":["Tâches","Les tâches qui vous sont confiées, avec échéance et statut."],
+  "t-reunions":["Réunions","Les réunions auxquelles vous êtes convoqué, et leurs comptes rendus."],
+  "t-organigramme":["Organigramme","Qui fait quoi dans la CVPB."],
+  "t-classement":["Classement","Le classement de l'équipe selon l'évaluation du mois."],
+  "t-notifs":["Notifications","Tout ce qui s'est passé et qui vous concerne."],
+  "t-compte":["Mon compte","Votre profil, l'application sur le téléphone, les notifications et le thème."]
+};
+/* Explication d'un bouton par son identifiant, puis par son libellé */
+const AIDE_ID = {
+  pgNew:"Programmer une séance ou une activité : type, date, heure, lieu ou lien, intervenants. Selon le type, elle est validée avant d'être annoncée aux étudiants.",
+  pgIcs:"Télécharger le programme en fichier d'agenda, à ouvrir avec Google Agenda ou l'agenda du téléphone.",
+  pgCal:"Ajouter cette activité à l'agenda de votre téléphone, pour en recevoir le rappel.",
+  pgRA:"Rédiger ou consulter le rapport d'activité de cet événement. Il est contrôlé par le Secrétariat général, puis validé par la Présidence.",
+  pgMiens:"N'afficher que vos séances : celles où vous intervenez, celles que vous avez programmées et celles de votre groupe.",
+  v_ok:"Valider ce rapport de tuteur : il passe à l'Accompagnement pour exploitation.",
+  v_ret:"Renvoyer le rapport au tuteur avec un commentaire précisant ce qu'il doit corriger.",
+  v_sig:"Ouvrir un dossier de suivi « Intervention requise » pour un étudiant en difficulté signalé dans ce rapport.",
+  v_ctl:"Contrôle du Secrétariat général : confirmer que le circuit a été respecté.",
+  v_dem:"Demander une explication à l'auteur avant de contrôler.",
+  v_exp:"Exploiter ce rapport : ouvrir les dossiers de suivi des étudiants concernés.",
+  requalTS:"Reclasser en une fois les anciennes écritures « T-shirt » dans l'inscription : montant, date et référence restent identiques.",
+  bFab:"Actions rapides : les saisies les plus fréquentes de votre rôle, à portée de pouce.",
+  fabDesk:"Actions rapides : les saisies les plus fréquentes de votre rôle.",
+  bMenu:"Le menu complet : toutes les rubriques auxquelles votre rôle donne accès, rangées par pôle.",
+  search:"Rechercher un étudiant, une formation, un rapport… (raccourci Ctrl + K sur ordinateur).",
+  bell:"Notifications : les nouveautés et les alertes qui vous concernent. Le chiffre rouge indique ce qui n'a pas encore été vu.",
+  bGuide:"Cette visite guidée : la découverte de l'application ou l'explication de chaque bouton de l'écran affiché.",
+  bVoir:"Voir l'application comme une autre personne (trésorier, tuteur, délégué, membre…) en lecture seule, ou passer à CVPB Académie.",
+  notifOn:"Autoriser ce téléphone à afficher les notifications de CVPB Manager.",
+  evPub:"Publier le classement du mois : l'équipe le voit dans « Classement ». Vous pouvez le mettre à jour ensuite.",
+  pgPrev:"Revenir à la période précédente du calendrier.", pgNext:"Passer à la période suivante du calendrier.",
+  sy_c2:"Transformer une orientation en consigne suivie, adressée à un ou plusieurs responsables.",
+  cpVisite:"Lancer cette visite guidée.", cpVoir:"Ouvrir l'interface d'une autre fonction ou d'une personne, en lecture seule."
+};
+const AIDE_LIB = [
+  [/^\+?\s*encaissement|enregistrer l'encaissement/, "Saisir un paiement reçu d'un étudiant. L'application calcule ce qui reste à payer, numérote le reçu et prépare le message WhatsApp de confirmation."],
+  [/^\+?\s*(nouvel )?étudiant/, "Ajouter un étudiant au registre des membres de la CVPB : matricule, nom, niveau, spécialité."],
+  [/^\+?\s*apprenant/, "Inscrire un apprenant à la CVPB Académie, y compris un tuteur ou un responsable exonéré des mensualités."],
+  [/déclarer (un|le) dépôt/, "Déclarer à la caisse l'argent encaissé que vous lui remettez. La caisse le confirme ou le rejette, pour que registre et caisse concordent."],
+  [/entrée ou sortie/, "Enregistrer un mouvement de caisse avec son justificatif. Une sortie doit être approuvée par la Présidence."],
+  [/^approuver/, "Donner l'accord de la Présidence sur cette sortie de caisse."],
+  [/pointer une séance|enregistrer le pointage|enregistrer les présences/, "Faire l'appel d'une séance : présent, retard, absent justifié ou non. L'assiduité de chaque étudiant est recalculée."],
+  [/^tous présents/, "Marquer tout le monde présent d'un coup, puis corriger seulement les absents et les retards."],
+  [/programmer/, "Programmer une séance ou une activité dans le calendrier : date, heure, lieu ou lien, intervenants."],
+  [/^(aujourd'hui|samedi prochain|‹|›)$/, "Se déplacer dans le calendrier."],
+  [/^mes séances$/, "N'afficher que vos séances."],
+  [/^exporter/, "Télécharger ce tableau en fichier CSV, à ouvrir dans Excel ou Google Sheets."],
+  [/pdf|bilan d'assiduité/, "Préparer une version imprimable (PDF) à enregistrer ou à partager."],
+  [/brouillon/, "Garder votre travail sans le transmettre : vous pourrez le reprendre plus tard."],
+  [/^(soumettre|transmettre)/, "Transmettre pour examen à la personne chargée de le contrôler (responsable, Secrétariat général ou Présidence selon le circuit). Vous suivez ensuite son statut."],
+  [/^valider/, "Approuver après vérification : l'élément passe à l'étape suivante du circuit."],
+  [/^contrôl/, "Contrôle du Secrétariat général : vérifier que le travail est complet et conforme avant la validation finale."],
+  [/examin/, "Ouvrir ou enregistrer l'examen de cet élément."],
+  [/demander (une explication|un complément)/, "Demander des précisions à l'auteur avant de se prononcer."],
+  [/^(à compléter|retourner|rouvrir \(travail)/, "Renvoyer à l'auteur avec un commentaire précisant ce qu'il doit corriger ou compléter."],
+  [/^compléter/, "Reprendre un élément qui vous a été retourné, le corriger puis le renvoyer."],
+  [/^(rejeter|refuser)/, "Refuser en indiquant le motif. L'auteur voit le motif."],
+  [/^confirmer l'annulation|^annuler (la|le|l')/, "Annuler en gardant la trace : l'élément reste visible comme annulé, avec son motif."],
+  [/^(annuler|fermer|retour|✕|plus tard|garder pour plus tard|ignorer)$/, "Fermer sans rien enregistrer."],
+  [/^rouvrir/, "Remettre en cours un élément déjà clos, pour le corriger."],
+  [/whatsapp|écrire un message|message libre|copier le message/, "Ouvrir WhatsApp avec le message déjà rédigé : il ne reste qu'à l'envoyer."],
+  [/rappels? de paiement|^relancer/, "Préparer les rappels WhatsApp des étudiants qui ont un reste à payer."],
+  [/envoyer la consigne/, "Envoyer cette consigne aux responsables choisis. Ils doivent la marquer lue, puis faite."],
+  [/^émettre/, "Émettre la décision : elle part en examen au Secrétariat général."],
+  [/je m'en occupe|prendre en charge/, "Indiquer que vous traitez cette demande, pour que les autres sachent qu'elle est prise en charge."],
+  [/marquer comme exploité|exploiter/, "Indiquer que ce rapport a été exploité par l'Accompagnement."],
+  [/marquer comme|^terminé|^terminer|^clore/, "Signaler que c'est terminé : l'élément est clos."],
+  [/^en cours$/, "Indiquer que le travail est commencé."],
+  [/^(suspendre|reprendre)$/, "Mettre en pause, ou relancer, ce qui avait été mis en pause."],
+  [/reporter|modifier \/ reporter/, "Changer la date ou les détails d'une séance programmée."],
+  [/publier dans l'académie/, "Rendre les notes validées visibles dans CVPB Académie : chaque apprenant ne voit que les siennes."],
+  [/ajouter une évaluation|nouvelle évaluation|créer l'évaluation/, "Créer une évaluation (devoir, TP, séance pratique…) avec son coefficient. Les notes sont sur 20."],
+  [/^noter|enregistrer la note|enregistrer l'évaluation/, "Saisir ou enregistrer les notes."],
+  [/créer le catalogue|ajouter un module/, "Compléter le catalogue des formations."],
+  [/répondre|envoyer la réponse/, "Répondre par écrit : la personne est notifiée."],
+  [/affecter|attribuer|désigner/, "Confier à une personne (formateur, tuteur, responsable)."],
+  [/importer les tailles/, "Reprendre les tailles de T-shirt depuis le formulaire."],
+  [/commandé/, "Marquer les T-shirts comme commandés : les tailles se figent."],
+  [/^remis$/, "Indiquer que le T-shirt a été remis à l'étudiant."],
+  [/requalifier/, "Reclasser des écritures dans la bonne nature : montant, date et référence restent identiques."],
+  [/^(tous les tuteurs|tous les responsables|bureau)$/, "Ajouter tout ce groupe d'un coup aux destinataires."],
+  [/installer l'application/, "Ajouter CVPB Manager à l'écran d'accueil du téléphone, comme une application."],
+  [/activer les notifications/, "Autoriser ce téléphone à afficher les notifications de CVPB Manager."],
+  [/se déconnecter/, "Fermer votre session sur cet appareil. Faites-le si le téléphone est partagé."],
+  [/^recharger/, "Recharger l'application pour récupérer la dernière version et les dernières données."],
+  [/^(supprimer|retirer)/, "Retirer cet élément. Une confirmation est demandée quand c'est nécessaire."],
+  [/^modifier/, "Ouvrir le formulaire pour corriger cet élément."],
+  [/^\+|^ajouter|^nouveau|^nouvelle|^rédiger/, "Créer un nouvel élément dans cette rubrique."],
+  [/^enregistrer/, "Enregistrer ce que vous venez de saisir."],
+  [/^(voir|ouvrir)/, "Ouvrir le détail."],
+  [/^(envoyer|confirmer)/, "Confirmer et envoyer."],
+  [/^↑$/, "Revenir en haut de la page."],
+  [/^rechercher/, "Rechercher un étudiant, une formation, un rapport… (raccourci Ctrl + K sur ordinateur)."],
+  [/donner une consigne/, "Adresser une consigne suivie à un ou plusieurs responsables."],
+  [/^calendrier$/, "Ouvrir le programme complet de la communauté."],
+  [/^(toutes|tous|tout voir)$/, "Voir la liste complète."],
+  [/^notifications$/, "Ouvrir toutes vos notifications."],
+  [/^(sombre|clair|automatique)$/, "Choisir l'apparence de l'application : sombre, clair, ou selon le réglage du téléphone."]
+];
+const libelleDe = el => (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g," ").trim();
+function expliquer(el){
+  const id = el.id, lab = libelleDe(el), n = lab.toLowerCase().replace(/\s*\(\d+\)$/,"").replace(/…$/,"").trim();
+  if (id && AIDE_ID[id]) return AIDE_ID[id];
+  if (el.matches("[data-fiche]")) return "Ouvrir la fiche complète de l'étudiant : paiements, assiduité et notes.";
+  if (el.matches("[data-espace]")) return "Afficher cet espace de travail, si vous cumulez plusieurs fonctions.";
+  if (el.matches("[data-ev]")) return "Chaque ligne ouvre l'évaluation du mois de la personne : la part automatique calculée sur son travail réel, et votre appréciation à saisir.";
+  const r = AIDE_LIB.find(([re]) => re.test(n));
+  if (r) return r[1];
+  return el.title || "";
+}
+const ecranCourant = () => { const h = location.hash.slice(1); if (role()==="tuteur") return TVIEWS.some(x=>x.id===h) ? h : "t-accueil"; return view(); };
+const visibleV = el => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); if (r.width<4 || r.height<4) return false; const s = getComputedStyle(el); return s.visibility!=="hidden" && s.display!=="none" && !el.closest("[hidden],details:not([open])>:not(summary)"); };
+const premierV = sel => [...document.querySelectorAll(sel)].find(visibleV) || null;
+
+function etapesGenerales(){
+  const E = [], add = (sel, k, t, x) => { const el = premierV(sel); if (el) E.push({sel, k, t, x}); };
+  E.push({k:"Bienvenue", t:"Bienvenue dans CVPB Manager", x:"Cette visite vous montre comment l'application est organisée. Avancez avec « Suivant » ou les flèches du clavier ; « Échap » ferme la visite à tout moment."});
+  add("#sidenav", "Navigation", "Les sept pôles", "Toutes vos rubriques, rangées par pôle : Pilotage, Gouvernance, Rapports et performance, CVPB Académie, Finances, Communication, Administration. Vous ne voyez que celles de votre rôle.");
+  add("#bnav", "Navigation", "La barre du bas", "Vos écrans les plus utilisés, le bouton + des actions rapides au centre et le Menu complet.");
+  add(".pagehead", "Repère", "Où vous êtes", "Le pôle et le nom de l'écran affiché.");
+  add("#search", "En-tête", "Recherche", AIDE_ID.search);
+  add("#bell", "En-tête", "Notifications", AIDE_ID.bell);
+  add("#bVoir", "En-tête", S.moi?.role==="president" ? "Voir comme…" : "Changer d'espace", S.moi?.role==="president" ? "Ouvrez l'interface de n'importe quelle fonction, ou d'une personne précise, exactement comme elle la voit. C'est en lecture seule : rien ne peut être modifié ni envoyé pendant l'aperçu." : "Passez d'une de vos fonctions à l'autre, ou ouvrez CVPB Académie.");
+  add("#bGuide", "En-tête", "Visite guidée", "Revenez ici quand vous voulez : « Expliquer cet écran » décrit chaque bouton de l'écran affiché.");
+  add("#bFab", "Actions", "Actions rapides", AIDE_ID.bFab);
+  add("#fabDesk", "Actions", "Actions rapides", AIDE_ID.fabDesk);
+  add("#bMenu", "Navigation", "Menu", AIDE_ID.bMenu);
+  add("#main .semaine-strip", "Accueil", "Cette semaine", "Un cercle par jour : vert pour l'Académie, violet pour le tutorat, ambre pour la communauté. Touchez un jour pour ouvrir le programme à cette date.");
+  add("#main .kpis", "Accueil", "Indicateurs", "Vos chiffres clés. L'icône indique l'état : validé, en attente ou à traiter.");
+  E.push({k:"Fin", t:"À vous de jouer", x:"Sur chaque écran, touchez le bouton « ? » puis « Expliquer cet écran » pour connaître le rôle de chaque bouton."});
+  return E;
+}
+function etapesEcran(){
+  const id = ecranCourant(), [t, x] = AIDE_ECRANS[id] || [$("#ptitle")?.textContent || "Cet écran", ""];
+  const main = $("#main"), E = [{k:"Cet écran", t, x: x || "Voici les éléments de cet écran."}], vus = new Set();
+  const bloc = (sel, k, tt, xx) => { const el = [...main.querySelectorAll(sel)].find(visibleV); if (el) E.push({sel:"#main "+sel, k, t:tt, x:xx}); };
+  bloc(".semaine-strip", "Repère", "Cette semaine", "Un cercle par jour, coloré selon les séances. Touchez un jour pour ouvrir le programme à cette date.");
+  bloc(".kpis", "Repère", "Indicateurs", "Les chiffres clés de cet écran. L'icône indique l'état : validé, en attente ou à traiter.");
+  const st = [...main.querySelectorAll(".subtabs")].find(visibleV);
+  if (st){ const L = [...st.querySelectorAll("button,a")].map(libelleDe).filter(Boolean); E.push({sel:"#main .subtabs", k:"Onglets", t:"Onglets de l'écran", x:`Passez d'une partie à l'autre de l'écran : ${L.slice(0,8).join(", ")}${L.length>8?"…":""}.`}); }
+  bloc(".filters", "Repère", "Recherche et filtres", "Réduire la liste : par nom, statut, période ou catégorie.");
+  bloc(".alerts", "Repère", "Alertes", "Ce qui demande une action, du plus urgent au moins urgent. « Voir » ouvre l'écran concerné.");
+  const boutons = [...main.querySelectorAll("button, a.btn")].filter(b => visibleV(b) && !b.closest(".subtabs,.semaine-strip,.filters") && libelleDe(b));
+  boutons.forEach(b => {
+    const lab = libelleDe(b), ex = expliquer(b); if (!ex) return;
+    const ligne = b.matches("[data-ev],[data-fiche],[data-syn],.citem,.erow");
+    const cle = ligne ? "ligne|"+ex : lab.toLowerCase()+"|"+ex; if (vus.has(cle)) return; vus.add(cle);
+    const i = boutons.filter(o=>libelleDe(o)===lab).indexOf(b);
+    E.push({bouton:{lab, i}, k:ligne ? "Liste" : "Bouton", t:ligne ? "Les lignes de la liste" : lab.length>48 ? lab.slice(0,46)+"…" : lab, x:ex + (b.disabled ? " (indisponible pour le moment)" : "")});
+  });
+  if (E.length===1) E[0].x += " Il n'y a pas de bouton d'action sur cet écran pour votre rôle.";
+  if (apercu()) E.push({k:"Aperçu", t:"Lecture seule", x:"Vous êtes en aperçu : vous pouvez tout regarder, mais aucune action n'est enregistrée. « Quitter l'aperçu » en haut de l'écran vous ramène à votre vue."});
+  return E;
+}
+function menuVisite(){
+  const id = ecranCourant(), nom = (AIDE_ECRANS[id]||[$("#ptitle")?.textContent||"cet écran"])[0];
+  openSheet(`<div class="spread"><h2>Visite guidée</h2><button class="btn ghost" data-close>Fermer</button></div>
+    <p class="small muted">Choisissez ce que vous voulez découvrir. Rien n'est modifié pendant la visite.</p>
+    <div class="ifgrid"><button type="button" class="ifc" id="viEc"><span class="ifc-ic">${SVG_AIDE}</span><span><b>Expliquer cet écran</b><small>${esc(nom)} : le rôle de chaque bouton</small></span></button>
+    <button type="button" class="ifc" id="viGen"><span class="ifc-ic">◈</span><span><b>Découvrir l'application</b><small>Navigation, en-tête, actions rapides</small></span></button></div>`);
+  $("#viEc").onclick = () => { closeSheet(); setTimeout(()=>Visite.lancer(etapesEcran()), 120); };
+  $("#viGen").onclick = () => { closeSheet(); setTimeout(()=>Visite.lancer(etapesGenerales()), 120); };
+}
+const Visite = {
+  ouvert:false,
+  lancer(E){
+    if (!E.length) return; this.fermer(true); this.E = E; this.i = 0; this.ouvert = true; window.__visite = true; this.retour = document.activeElement;
+    const g = document.createElement("div"); g.id = "visite";
+    g.innerHTML = `<div class="vs-bloc"></div><div class="vs-trou" hidden></div><div class="vs-carte" role="dialog" aria-modal="true" aria-labelledby="vsT" aria-describedby="vsX"><div class="vs-k" id="vsK"></div><h4 id="vsT"></h4><p id="vsX"></p><div class="vs-barre"><i id="vsP"></i></div><div class="vs-nav"><button type="button" class="btn ghost sm" data-v="x">Quitter</button><span></span><button type="button" class="btn sm" data-v="-1">Précédent</button><button type="button" class="btn sm primary" data-v="1">Suivant</button></div></div>`;
+    document.body.appendChild(g); this.g = g;
+    g.querySelectorAll("[data-v]").forEach(b => b.onclick = () => b.dataset.v==="x" ? this.fermer() : this.aller(+b.dataset.v));
+    this.kb = e => { if (!this.ouvert) return;
+      if (e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); this.fermer(); }
+      else if (e.key==="ArrowRight"){ e.preventDefault(); this.aller(1); } else if (e.key==="ArrowLeft"){ e.preventDefault(); this.aller(-1); }
+      else if (e.key==="Tab"){ const F = [...g.querySelectorAll("button:not([disabled])")]; const a = F.indexOf(document.activeElement); e.preventDefault(); e.stopPropagation(); F[(a + (e.shiftKey?-1:1) + F.length) % F.length].focus(); } };
+    document.addEventListener("keydown", this.kb, true);
+    this.rs = () => this.placer(); addEventListener("resize", this.rs); addEventListener("scroll", this.rs, true);
+    this.afficher();
+  },
+  cible(s){
+    if (s.sel) return premierV(s.sel);
+    if (s.bouton){ const L = [...$("#main").querySelectorAll("button, a.btn")].filter(b => visibleV(b) && libelleDe(b)===s.bouton.lab); return L[s.bouton.i] || L[0] || null; }
+    return null;
+  },
+  aller(d){ const n = this.i + d; if (n<0) return; if (n>=this.E.length) return this.fermer(); this.i = n; this.afficher(); },
+  afficher(){
+    const s = this.E[this.i], g = this.g, n = this.E.length;
+    g.querySelector("#vsK").textContent = `${s.k} · ${this.i+1}/${n}`;
+    g.querySelector("#vsT").textContent = s.t; g.querySelector("#vsX").textContent = s.x;
+    g.querySelector("#vsP").style.width = ((this.i+1)/n*100) + "%";
+    g.querySelector('[data-v="-1"]').disabled = this.i===0;
+    g.querySelector('[data-v="1"]').textContent = this.i===n-1 ? "Terminer" : "Suivant";
+    const el = this.cible(s);
+    if (el){ const r = el.getBoundingClientRect(), doux = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      const fixe = el.closest("header.top,#bnav,.fabdesk") || el.id==="fabDesk";
+      if (!fixe && (r.top < 70 || r.bottom > innerHeight - 90)){
+        if (r.height < innerHeight*.55) el.scrollIntoView({block:"center", behavior:doux});
+        else scrollBy({top: r.top - 86, behavior:doux});
+        setTimeout(()=>this.placer(), 420);
+      } }
+    this.placer();
+    g.querySelector('[data-v="1"]').focus({preventScroll:true});
+  },
+  placer(){
+    if (!this.ouvert) return;
+    const s = this.E[this.i], el = this.cible(s), trou = this.g.querySelector(".vs-trou"), c = this.g.querySelector(".vs-carte"), m = 10;
+    if (!el){ trou.hidden = true; c.classList.add("centre"); c.style.left = c.style.top = ""; return; }
+    c.classList.remove("centre");
+    const b = el.getBoundingClientRect(), cw = c.offsetWidth, ch = c.offsetHeight;
+    /* bloc plus haut que l'écran : on n'éclaire que sa partie visible */
+    const hd = document.querySelector("header.top"), bn = $("#bnav");
+    const haut = el.closest("header.top") || !hd ? 0 : hd.getBoundingClientRect().bottom;
+    const bas = !bn || bn.hidden || el.closest("#bnav") || !bn.offsetHeight ? innerHeight : bn.getBoundingClientRect().top;
+    const r = {left:b.left, width:b.width, top:Math.max(b.top, haut), bottom:Math.min(b.bottom, bas)}; r.height = Math.max(0, r.bottom - r.top);
+    trou.hidden = r.height < 12;
+    Object.assign(trou.style, {left:(r.left-6)+"px", top:(r.top-6)+"px", width:(r.width+12)+"px", height:(r.height+12)+"px"});
+    let top = r.bottom + 14; if (top + ch > innerHeight - m) top = r.top - ch - 14;
+    if (top < m || top + ch > innerHeight - m) top = innerHeight - ch - m - (innerWidth < 1024 ? 84 : 0);
+    top = Math.max(m, Math.min(innerHeight - ch - m, top));
+    const left = Math.max(m, Math.min(innerWidth - cw - m, r.left + r.width/2 - cw/2));
+    c.style.left = left + "px"; c.style.top = top + "px";
+  },
+  fermer(silence){
+    if (!this.g) return; this.g.remove(); this.g = null; this.ouvert = false; window.__visite = false;
+    document.removeEventListener("keydown", this.kb, true); removeEventListener("resize", this.rs); removeEventListener("scroll", this.rs, true);
+    try { localStorage.setItem("cvpb-visite-vue", "1"); } catch(e){}
+    if (!silence){ const r = this.retour; if (r && r.isConnected) r.focus({preventScroll:true}); else $("#bGuide")?.focus({preventScroll:true}); queueRender(); }
+  }
+};
+addEventListener("hashchange", () => { if (Visite.ouvert) Visite.fermer(true); });
+
+/* Première connexion : proposer la visite une seule fois */
+function inviterVisite(){
+  try { if (localStorage.getItem("cvpb-visite-vue") || apercu() || $("#visiteInvite") || inviterVisite.fait) return; } catch(e){ return; }
+  inviterVisite.fait = true;
+  setTimeout(() => {
+    if (!S.uid || Visite.ouvert || $("#overlay").classList.contains("open")) return;
+    const d = document.createElement("div"); d.id = "visiteInvite"; d.setAttribute("role","dialog"); d.setAttribute("aria-label","Visite guidée");
+    d.innerHTML = `<span class="ifc-ic">${SVG_AIDE}</span><span><b>Nouveau : la visite guidée</b><small>Une minute pour découvrir l'application et le rôle de chaque bouton.</small></span><span class="row"><button type="button" class="btn sm primary" id="viOui">Commencer</button><button type="button" class="btn sm ghost" id="viNon">Plus tard</button></span>`;
+    document.body.appendChild(d);
+    const fin = () => { d.remove(); try { localStorage.setItem("cvpb-visite-vue","1"); } catch(e){} };
+    $("#viOui").onclick = () => { fin(); Visite.lancer(etapesGenerales()); };
+    $("#viNon").onclick = fin;
+    /* ne gêne pas : disparaît seule après 20 s ou dès qu'on change d'écran */
+    setTimeout(() => d.isConnected && fin(), 20000);
+    addEventListener("hashchange", () => d.isConnected && fin(), {once:true});
+  }, Math.max(1800, (window.__splashMin||0) - Date.now() + 1200));
 }
 
 /* =====================================================================
@@ -3396,6 +3752,7 @@ function actionsRapides(){
 }
 /* Après chaque rendu : animations à l'arrivée sur une page seulement (pas à chaque mise à jour en direct) */
 function finRendu(){
+  try { majApercu(); } catch(e){ console.error(e); }
   const sp = $("#splash"); if (sp && S.authPret && !sp.classList.contains("out") && (!S.uid || S.loaded.params || S.loaded.moi && !compte())){ setTimeout(()=>{ sp.classList.add("out"); setTimeout(()=>sp.remove(), 700); }, Math.max(0, (window.__splashMin||0) - Date.now())); }
   const main = $("#main"), cle = location.hash + "|" + (S.uid||"") + "|" + (S.loaded.params?1:0);
   main.querySelectorAll("[data-rech]").forEach(b => b.onclick = rechercheGlobale);
