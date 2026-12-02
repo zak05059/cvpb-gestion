@@ -372,7 +372,15 @@ const apercu = () => { try { const a = JSON.parse(sessionStorage.getItem(APK)||"
 const compte = () => { const a = apercu(); if (a){ const t = a.em && S.comptes?.[a.em]; return t ? {...t, uid:t.uid||a.uid, _apercu:true} : {...S.moi, role:a.role, rolesSup:[], _apercu:true}; } return S.moi; };
 /* Une personne = un compte ; elle peut cumuler plusieurs rôles (rolesSup) et choisit l'espace affiché. */
 const rolesDe = c => c ? [c.role, ...(c.rolesSup||[])].filter((r,i,a)=>r && ROLES[r] && a.indexOf(r)===i) : [];
-const role = () => { const c = compte(); if (!c) return null; const ap = apercu(); if (ap) return ap.role; if (c.role==="president") return "president"; const a = localStorage.getItem("cvpb-espace"); return rolesDe(c).includes(a) ? a : c.role; };
+const role = () => { const c = compte(); if (!c) return null; const ap = apercu(); if (ap) return ap.role; if (c.role==="president") return "president"; if (S.roleVue && rolesDe(c).includes(S.roleVue)) return S.roleVue; if (unifie()) return c.role; const a = localStorage.getItem("cvpb-espace"); return rolesDe(c).includes(a) ? a : c.role; };
+/* v38 · Espace unifié : une personne qui cumule plusieurs rôles (responsable + formateur + tuteur…) voit TOUS ses écrans
+   dans un seul menu. Chaque écran s'ouvre avec le rôle qui y donne accès (le « porteur »), comme dans son espace d'origine. */
+const unifie = () => { const c = S.moi; return !!c && !apercu() && c.role!=="president" && rolesDe(c).length>1 && localStorage.getItem("cvpb-espaces-unis")!=="0"; };
+const okPour = (x, r) => { const p = S.roleVue; S.roleVue = r; try { return !!x.ok(); } catch(e){ return false; } finally { S.roleVue = p; } };
+/* le tuteur passe en dernier : l'accueil et les écrans communs s'ouvrent avec la fonction de responsable */
+const ordreRoles = c => { const L = rolesDe(c); return [...L.filter(r=>r!=="tuteur"), ...L.filter(r=>r==="tuteur")]; };
+const porteurDe = x => ordreRoles(compte()).find(r => okPour(x, r)) || null;
+const TUT_UNI = ["t-accueil","t-hebdo","t-rapports","t-etudiants","t-delegues"];
 const can = p => { const r = ROLES[role()]; return !!r && (r.perms.includes("*") || r.perms.includes(p)); };
 const P = () => S.C?.P || PARAM_DEFAUT;
 const etuBy = m => S.etudiants.find(s=>s.matricule===m);
@@ -515,15 +523,22 @@ function rendu(){
   const c = compte();
   if (!c){ $("#tabs").innerHTML=""; main.innerHTML = gate("Accès non autorisé", `Le compte <b>${esc(S.email)}</b> n'a pas encore été ajouté à l'application. Demandez au président de la CVPB de vous ajouter avec cette adresse.`, btnDeco()); bindDeco(); return; }
   if (c.actif === false){ $("#tabs").innerHTML=""; main.innerHTML = gate("Accès suspendu", "Votre accès a été suspendu par la Présidence. Contactez le président pour le rétablir.", btnDeco()); bindDeco(); return; }
-  $("#who").innerHTML = `<b>${esc(c.nom)}</b>${esc(ROLES[role()]?.l||"")}${rolesDe(c).length>1 && c.role!=="president"?" · changer d'espace dans Mon compte":""}`;
+  S.roleVue = null;
+  $("#who").innerHTML = `<b>${esc(c.nom)}</b>${esc(unifie() ? rolesDe(c).map(r=>ROLES[r].l).join(" + ") : ROLES[role()]?.l||"")}${rolesDe(c).length>1 && c.role!=="president"?(unifie()?" · toutes mes fonctions réunies":" · changer d'espace dans Mon compte"):""}`;
   espace(role()==="tuteur");
   if (!S.loaded.params){ main.innerHTML = S.stale ? `<div class="empty">Les données ne répondent pas encore. Vérifiez votre connexion.</div>` : skel(); return; }
   recalc();
+  if (unifie()){
+    const h = location.hash.slice(1), x = VIEWS.find(y=>y.id===h), p = x && porteurDe(x);
+    const tut = rolesDe(c).includes("tuteur") && (TVIEWS.some(y=>y.id===h) || (!p && ordreRoles(c).every(r=>r==="tuteur")));
+    if (tut){ S.roleVue = "tuteur"; renderTuteur(main, true); majBadge(); return; }
+    S.roleVue = p || ordreRoles(c)[0];
+  }
   if (role()==="tuteur"){ renderTuteur(main); majBadge(); return; }
   const v = view();
   const lab = x => x.id==="accueil" ? (c.role==="president" ? "Tableau général" : "Mon espace") : x.l;
   const nb = x => x.id==="equipe" ? nbRedevabilite() : x.id==="notifications" ? nonLues().length : x.id==="tutorat" && can("tut.suivre") ? S.T.nouveaux.length : x.id==="suivi" ? (role()==="tuteurs" ? S.rapportsHebdo.filter(r=>r.statut==="Soumis").length : role()==="accompagnement" ? S.rapportsHebdo.filter(r=>r.statut==="Validé").length : role()==="secretaire" ? etatSuivi().aControler : 0) : x.id==="synthese" ? (role()==="secretaire" ? S.rapportsResp.filter(r=>r.statut==="Transmis").length : presidence() ? S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe).length : S.rapportsResp.filter(r=>r.auteurEmail===S.email && r.statut==="Complément demandé").length) : x.id==="messages" ? S.messages.filter(m=>m.statut==="À envoyer" && (lectureTotale() || domainesMsg().includes(m.domaine))).length : x.id==="consignes" ? (lectureTotale() ? S.consignes.filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today()).length : consignesNonLues()) : x.id==="delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length + (aRole("formation","tuteurs") && !presidence() ? S.demandesCours.filter(d=>d.statut==="Soumise").length : 0) : x.id==="taches" ? S.taches.filter(t=>executeur(t) && t.statut==="À faire").length : x.id==="decisions" ? mesDecisions().filter(d=>(d.exec?.[ek(S.email)]?.statut||"À démarrer")==="À démarrer" && !["Exécutée","Annulée"].includes(d.statut)).length : 0;
-  navigation(VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(role()));
+  navigation(unifie() ? menuUnifie(lab, nb) : VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(unifie() ? c.role : role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
   main.innerHTML = (v==="accueil" ? heroAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
@@ -540,6 +555,16 @@ function rendu(){
   $("#main").querySelectorAll("[data-seao]").forEach(b => b.onclick = () => validerSeance(b.dataset.seao, "o"));
   $("#main").querySelectorAll("[data-seac]").forEach(b => b.onclick = () => validerSeance(b.dataset.seac, "c"));
   [["notev","v"],["noter","r"],["noteo","o"],["notec","c"]].forEach(([k,a]) => $("#main").querySelectorAll(`[data-${k}]`).forEach(b => b.onclick = () => decisionNotes(b.dataset[k], a)));
+}
+/* Menu de l'espace unifié : écrans de toutes les fonctions (sans doublon) + écrans propres au tuteur */
+function menuUnifie(lab, nb){
+  const c = compte(), garde = S.roleVue, L = [];
+  lab ||= x => x.id==="accueil" ? "Mon espace" : x.l; nb ||= () => 0;
+  VIEWS.forEach(x => { const p = porteurDe(x); if (!p) return; S.roleVue = p; L.push({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)}); });
+  S.roleVue = "tuteur";
+  if (rolesDe(c).includes("tuteur")) TVIEWS.filter(x=>TUT_UNI.includes(x.id)).forEach(x => L.push({id:x.id, l:x.id==="t-accueil" ? "Tableau de bord du tuteur" : x.l, n:x.id==="t-delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length : 0}));
+  S.roleVue = garde;
+  return L;
 }
 function espace(tut){
   document.body.classList.toggle("tut", !!tut);
@@ -643,7 +668,7 @@ function vCompte(){
   const c = compte(), perm = "Notification" in window ? Notification.permission : "indisponible";
   return `<h2>Mon compte</h2>
   <div class="card"><dl class="dl"><dt>Nom</dt><dd>${esc(c.nom)}</dd><dt>Compte Google</dt><dd class="num" style="overflow-wrap:anywhere">${esc(S.email)}</dd><dt>Fonctions</dt><dd>${esc((c.fonctions||[]).map(titreFonction).join(", ") || "—")}</dd><dt>Rôles</dt><dd>${esc(rolesDe(c).map(r=>ROLES[r]?.l).join(" + "))}</dd>${c.role==="tuteur"?`<dt>Groupe encadré</dt><dd>${esc(codeSp(c.specialite))} · ${esc(c.niveau||"")}</dd>`:""}</dl></div>
-  ${rolesDe(c).length>1 && c.role!=="president"?`<div class="card"><h3>Espace affiché</h3><p class="small muted">Vous cumulez plusieurs fonctions avec un seul compte. Choisissez l'espace de travail à afficher ; vos tâches, décisions et réunions restent visibles partout.</p><div class="subtabs" role="group" aria-label="Espace">${rolesDe(c).map(r=>`<button data-espace="${r}" aria-pressed="${role()===r}">${esc(ROLES[r].l)}</button>`).join("")}</div></div>`:""}
+  ${rolesDe(c).length>1 && c.role!=="president"?`<div class="card"><h3>Mes fonctions</h3><p class="small muted">Vous cumulez plusieurs fonctions avec un seul compte : ${esc(rolesDe(c).map(r=>ROLES[r].l).join(", "))}. Par défaut, tous vos écrans sont réunis dans un seul menu. Vous pouvez aussi n'afficher qu'une fonction à la fois.</p><div class="subtabs" role="group" aria-label="Espace"><button data-espace="__tout" aria-pressed="${unifie()}">Toutes mes fonctions réunies</button>${rolesDe(c).map(r=>`<button data-espace="${r}" aria-pressed="${!unifie() && role()===r}">${esc(ROLES[r].l)} seulement</button>`).join("")}</div></div>`:""}
   <div class="card"><h3>Application sur le téléphone</h3>${estInstallee()?'<p class="small">L\'application est installée sur cet appareil.</p>':installHTML()}
     <h3>Notifications du téléphone</h3>
     ${perm==="granted"?'<p class="small">Activées : vous serez prévenu des nouvelles actions qui vous concernent.</p>':perm==="denied"?'<p class="small">Bloquées dans les réglages du navigateur. Autorisez les notifications pour ce site pour les recevoir.</p>':perm==="indisponible"?'<p class="small muted">Non disponibles sur cet appareil.</p>':'<button class="btn" id="notifOn" type="button">Activer les notifications</button>'}
@@ -682,7 +707,7 @@ window.addEventListener("unhandledrejection", ev => { if (ev.reason?.code==="ape
 function bindCompte(){
   bindInstall(); bindDeco();
   $("#cpVisite") && ($("#cpVisite").onclick = () => menuVisite()); $("#cpVoir") && ($("#cpVoir").onclick = () => ouvrirInterfaces());
-  document.querySelectorAll("[data-espace]").forEach(b => b.onclick = () => { localStorage.setItem("cvpb-espace", b.dataset.espace); location.hash = b.dataset.espace==="tuteur" ? "t-accueil" : "accueil"; location.reload(); });
+  document.querySelectorAll("[data-espace]").forEach(b => b.onclick = () => { const e = b.dataset.espace; if (e==="__tout") localStorage.setItem("cvpb-espaces-unis","1"); else { localStorage.setItem("cvpb-espaces-unis","0"); localStorage.setItem("cvpb-espace", e); } location.hash = e==="tuteur" ? "t-accueil" : "accueil"; location.reload(); });
   document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { try { localStorage.setItem("cvpb-theme", b.dataset.themeSet); } catch(e){} appliquerTheme(); render(); });
   $("#notifOn") && ($("#notifOn").onclick = async () => { try { await Notification.requestPermission(); } catch(e){} render(); });
 }
@@ -1628,9 +1653,9 @@ function ficheRapport(doc, id){
 const TVIEWS = [{id:"t-accueil", l:"Mon tableau de bord"},{id:"t-programme", l:"Programme"},{id:"t-aides", l:"Demandes d'aide"},{id:"t-hebdo", l:"Rapport de la semaine"},{id:"t-rapports", l:"Mes rapports"},{id:"t-etudiants", l:"Mes étudiants"},{id:"t-consignes", l:"Consignes"},{id:"t-delegues", l:"Délégués de mon groupe"},{id:"t-taches", l:"Tâches"},{id:"t-reunions", l:"Réunions"},{id:"t-organigramme", l:"Organigramme"},{id:"t-classement", l:"Classement"},{id:"t-notifs", l:"Notifications"},{id:"t-compte", l:"Mon compte"}];
 function tview(){ const h = location.hash.slice(1); return TVIEWS.some(v=>v.id===h) ? h : "t-accueil"; }
 const mesRapports = () => S.T.rapports.filter(r=>r.doc===S.uid);
-function renderTuteur(main){
+function renderTuteur(main, uni){
   const v = tview();
-  navigation(TVIEWS.map(x=>({id:x.id, l:x.l, n:x.id==="t-delegues"?S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length:x.id==="t-notifs"?nonLues().length:x.id==="t-consignes"?consignesNonLues():x.id==="t-aides"?aidesVisibles().filter(a=>a.statut==="Nouvelle").length:0})), v, principauxDe("tuteur"));
+  if (uni) navigation(menuUnifie(), v, principauxDe(compte().role)); else navigation(TVIEWS.map(x=>({id:x.id, l:x.l, n:x.id==="t-delegues"?S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length:x.id==="t-notifs"?nonLues().length:x.id==="t-consignes"?consignesNonLues():x.id==="t-aides"?aidesVisibles().filter(a=>a.statut==="Nouvelle").length:0})), v, principauxDe("tuteur"));
   if (v==="t-programme"){ main.innerHTML = vProgramme(); bindProgramme(); return; }
   if (v==="t-aides"){ main.innerHTML = vAides(); main.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ S.sub.aides = b.dataset.sub; render(); }); main.querySelectorAll("[data-aide]").forEach(b=>b.onclick=()=>repondreAide(b.dataset.aide)); return; }
   if (v==="t-consignes"){ main.innerHTML = vConsignes(); bindConsignes(); return; }
@@ -1767,7 +1792,7 @@ function vAdmin(){
   const sub = S.sub.admin;
   let body = "";
   if (sub==="comptes"){
-    const resp = Object.entries(S.comptes).filter(([,c])=>c.role!=="tuteur").sort((a,b)=>a[1].nom.localeCompare(b[1].nom,"fr")), tut = Object.entries(S.comptes).filter(([,c])=>c.role==="tuteur").sort((a,b)=>a[1].nom.localeCompare(b[1].nom,"fr"));
+    const resp = Object.entries(S.comptes).filter(([,c])=>c.role!=="tuteur").sort((a,b)=>a[1].nom.localeCompare(b[1].nom,"fr")), tut = Object.entries(S.comptes).filter(([,c])=>c.role==="tuteur" || (c.rolesSup||[]).includes("tuteur")).sort((a,b)=>a[1].nom.localeCompare(b[1].nom,"fr"));
     const ligne = ([u,c]) => `<div class="prow"><span><b>${esc(c.nom)}</b> ${c.actif===false?'<span class="pill bad">Suspendu</span>':""}${!c.uid&&c.role!=="president"?' <span class="pill warn">Jamais connecté</span>':""}<br><span class="small muted">${esc([ROLES[c.role]?.l, ...(c.rolesSup||[]).map(r=>ROLES[r]?.l)].filter(Boolean).join(" + "))}${(c.fonctions||[]).length?` · ${esc(c.fonctions.map(titreFonction).join(", "))}`:""}${c.role==="tuteur"?` · ${esc(codeSp(c.specialite))} ${esc(c.niveau||"")}`:""} · <span class="num" style="overflow-wrap:anywhere">${esc(u)}</span>${c.derniereConnexion?` · vu le ${new Date(c.derniereConnexion).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}`:""}</span></span><span class="row" style="flex-wrap:nowrap">${(()=>{ const et = S.etudiants.find(x=>x.compte===u); return et ? `<button class="btn sm ghost" data-fiche-etu="${esc(et.matricule)}" title="Fiche apprenant">${esc(et.matricule)}</button>` : c.role!=="president" && presidence() ? `<button class="btn sm ghost" data-app="${esc(u)}" title="Créer sa fiche d'apprenant">+ Apprenant</button>` : ""; })()}${u!==S.email?`<button class="btn sm ghost" data-cpt="${esc(u)}">Modifier</button>`:'<span class="pill">Vous</span>'}</span></div>`;
     body = `<div class="spread"><p class="small muted">Ajoutez chaque personne avec son adresse Google UVCI. Elle se connecte ensuite avec « Se connecter avec Google UVCI », sans mot de passe à retenir.</p><button class="btn primary" id="newCpt">+ Ajouter une personne</button></div>
       <div class="card"><h3>Responsables (${resp.length})</h3>${resp.map(ligne).join("")||'<div class="empty">Aucun.</div>'}</div>
@@ -2151,11 +2176,12 @@ const POLES = [
   ["Rapports et performance", ["equipe","synthese","rapports","evaluations","classement"]],
   ["CVPB Académie", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
   ["Finances", ["etudiants","registre","cotisations","echeances","tshirts","caisse","depots"]],
+  ["Mon tutorat", ["t-accueil","t-hebdo","t-rapports","t-etudiants","t-delegues"]],
   ["Communication", ["messages"]],
   ["Administration", ["admin","compte"]]
 ];
 const TPOLE = {"t-accueil":"accueil","t-programme":"programme","t-notifs":"notifications","t-consignes":"consignes","t-taches":"taches","t-reunions":"reunions","t-organigramme":"organigramme","t-hebdo":"equipe","t-rapports":"equipe","t-nouveau":"equipe","t-etudiants":"suivi","t-delegues":"delegues","t-classement":"classement","t-compte":"compte"};
-const poleDe = id => (POLES.find(([,L])=>L.includes(TPOLE[id]||id))||["Autres"])[0];
+const poleDe = id => (POLES.find(([,L])=>L.includes(id)) || POLES.find(([,L])=>L.includes(TPOLE[id]||id)) || ["Autres"])[0];
 function grouper(items){
   const G = POLES.map(([p])=>[p,[]]), autres = [];
   items.forEach(x => { const g = G.find(([p])=>p===poleDe(x.id)); (g ? g[1] : autres).push(x); });
