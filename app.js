@@ -335,10 +335,35 @@ const dLong = s => s ? parseD(s).toLocaleDateString("fr-FR",{weekday:"short",day
 const pct = v => v==null ? "—" : Math.round(v*100)+" %";
 const nowISO = () => new Date().toISOString();
 function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove("show"),3200); }
+/* v39 : le libellé et son astérisque « obligatoire » restent sur la même ligne */
+/* v39 : tout panneau de saisie (rapport, demande, suivi…) prend la présentation professionnelle :
+   en-tête coloré avec pictogramme, champs regroupés en carte, boutons dans une barre fixe en bas. */
+function formulairePro(root){
+  if (!root || root.querySelector(".fhead")) return;
+  const champs = root.querySelectorAll("label.f, fieldset, textarea").length; if (champs < 2) return;
+  const h = root.querySelector(":scope > h2, :scope > .spread:first-child > h2, :scope > .spread:first-child > div > h2"); if (!h) return;
+  const bloc = h.closest(".spread") && h.closest(".spread").parentElement===root ? h.closest(".spread") : h;
+  const titre = h.textContent.trim(), sousEl = (bloc===h ? h.nextElementSibling : h.parentElement.querySelector("p.small"));
+  const sous = sousEl && sousEl.matches("p.small, p.muted, p.hint") ? sousEl : null;
+  const t = titre.toLowerCase(), ico = /demande|aide|question/.test(t) ? "demande" : /mission/.test(t) ? "mission" : /activit|réunion|programme/.test(t) ? "activite" : /suivi|équipe|tuteur/.test(t) ? "equipe" : "rapport";
+  const kick = /demande|aide/.test(t) ? "Demande" : /rapport/.test(t) ? "Rapport" : /suivi/.test(t) ? "Accompagnement" : "Saisie";
+  const div = document.createElement("div"); div.innerHTML = enteteForm(kick, titre, sous ? sous.textContent.trim() : "", ico);
+  const head = div.firstElementChild, pill = bloc!==h ? bloc.querySelector(".pill") : null; if (pill) head.querySelector("div").appendChild(pill);
+  bloc.replaceWith(head); if (sous && sous.isConnected && !head.contains(sous)) sous.remove();
+  root.classList.add("pro");
+  /* barre d'actions : la dernière rangée de boutons du formulaire */
+  const rows = [...root.querySelectorAll(".row")].filter(r => r.querySelector("button.primary, button.vert, button[type=submit], .btn.primary, .btn.vert"));
+  const last = rows.pop(); if (last) last.classList.add("factions");
+}
+function lierLibelles(root){
+  (root||document).querySelectorAll("label.f").forEach(l => { const n = l.firstChild;
+    if (n && n.nodeType===3 && n.textContent.trim() && n.nextSibling?.classList?.contains("req")){ const s = document.createElement("span"); s.className = "fl"; l.insertBefore(s, n); s.appendChild(n); s.appendChild(s.nextSibling); } });
+}
 function openSheet(html){
   if (!$("#overlay").classList.contains("open")) S.retourFocus = document.activeElement;
   $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
   $("#sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
+  lierLibelles($("#sheet")); try { formulairePro($("#sheet")); } catch(e){ console.error(e); }
   const t = $("#sheet").querySelector("h2"); $("#overlay").setAttribute("aria-label", t ? t.textContent.trim() : "Panneau");
   const f = $("#sheet").querySelector("input:not([type=hidden]),select,textarea") || $("#sheet").querySelector(".menu a,.actions button,a[href],button:not([data-close])") || $("#sheet").querySelector("button");
   f && f.focus({preventScroll:true});
@@ -364,7 +389,7 @@ const S = {
   loaded:{}, C:null, pf:{types:["academie","tutorat","communaute","reunion"], vue:"semaine", ref:"", miens:false}, sub:{equipe:"", delegues:"demandes", caisse:"synthese", pedagogie:"seances", admin:"comptes", etudiants:""},
   f:{q:"", niveau:"", situation:"", spec:"", type:""}, rf:{q:"", nature:"", mois:"", statut:"valides"},
   firstJournal:true,
-  consignes:[], evaluations:[], messages:[], formations:[], affectations:[], rapportsHebdo:[], dossiers:[], rapportsResp:[], syntheses:[], sf:{sem:"", st:""}, df:{st:"ouverts"}, cf2:{st:"", q:""}, editRH:null, mf:{onglet:"attente", type:""}, classements:[], cf:{statut:"", dest:""}, evalP:"", classP:"", rp:{type:"", mois:"", a:"", b:"", tut:""}
+  consignes:[], evaluations:[], messages:[], formations:[], affectations:[], missions:[], rapportsHebdo:[], dossiers:[], rapportsResp:[], syntheses:[], sf:{sem:"", st:""}, df:{st:"ouverts"}, cf2:{st:"", q:""}, editRH:null, mf:{onglet:"attente", type:""}, classements:[], cf:{statut:"", dest:""}, evalP:"", classP:"", rp:{type:"", mois:"", a:"", b:"", tut:""}
 };
 /* Aperçu « voir comme » (Président seulement, lecture seule) : l'état vit dans l'onglet (sessionStorage) */
 const APK = "cvpb-apercu";
@@ -437,6 +462,7 @@ const VIEWS = [
   {id:"consignes", l:"Consignes", ok:()=>true},
   {id:"delegues", l:"Délégués de spécialité", ok:()=>estDelegue() || supDelegues()},
   {id:"equipe", l:"Rapports et redevabilité", ok:()=>jeSuisEquipe() || gouvSup() || presidence() || examinateur() || S.programme.some(e=>e.type==="communaute" && (e.intervenants||[]).includes(S.email))},
+  {id:"atraiter", l:"À traiter", ok:()=>true},
   {id:"taches", l:"Tâches", ok:()=>true},
   {id:"decisions", l:"Décisions", ok:()=>gouvSup() || S.decisions.length>0},
   {id:"reunions", l:"Réunions", ok:()=>true},
@@ -475,7 +501,7 @@ function mesNotifs(){
   return S.journal.filter(j => j.par !== S.uid);
 }
 function nonLues(){ const seen = S.etat.vu || ""; return mesNotifs().filter(j => j.le > seen); }
-function mesAlertes(){ const r = role(); return (S.C?.alertes||[]).filter(a => r==="president" || LECTURE_TOTALE.includes(r) || inclut(a.pour, r) || (r==="secretaire" && a.pour.includes("bureau"))); }
+function mesAlertes(){ const r = role(), rs = unifie() ? rolesDe(compte()) : [r]; return (S.C?.alertes||[]).filter(a => a.pour.includes("moi") || r==="president" || rs.some(x => LECTURE_TOTALE.includes(x) || inclut(a.pour, x) || (x==="secretaire" && a.pour.includes("bureau")))); }
 function majBadge(){
   const n = nonLues().length + mesAlertes().filter(a=>a.niv==="bad").length + consignesNonLues();
   const b = $("#badge"); b.hidden = !n; b.textContent = n>99?"99+":n;
@@ -494,6 +520,7 @@ function recalc(){
   S.T = statsTutorat(S.tut, S.comptes, S.C.today);
   if (can("tut.voir")) S.C.alertes.push(...S.T.alertes.filter(a=>!/sans rapport depuis/.test(a.titre)));
   try { S.C.alertes.push(...alertesSuivi()); } catch(e){ console.error(e); }
+  try { S.C.alertes.push(...alertesEcheances()); } catch(e){ console.error(e); }
   try { S.C.alertes.push(...alertesDelegues()); } catch(e){ console.error(e); }
   try { S.C.alertes.push(...alertesEquipe()); } catch(e){ console.error(e); }
   try { const G = echeancesListe();
@@ -537,16 +564,16 @@ function rendu(){
   if (role()==="tuteur"){ renderTuteur(main); majBadge(); return; }
   const v = view();
   const lab = x => x.id==="accueil" ? (c.role==="president" ? "Tableau général" : "Mon espace") : x.l;
-  const nb = x => x.id==="equipe" ? nbRedevabilite() : x.id==="notifications" ? nonLues().length : x.id==="tutorat" && can("tut.suivre") ? S.T.nouveaux.length : x.id==="suivi" ? (role()==="tuteurs" ? S.rapportsHebdo.filter(r=>r.statut==="Soumis").length : role()==="accompagnement" ? S.rapportsHebdo.filter(r=>r.statut==="Validé").length : role()==="secretaire" ? etatSuivi().aControler : 0) : x.id==="synthese" ? (role()==="secretaire" ? S.rapportsResp.filter(r=>r.statut==="Transmis").length : presidence() ? S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe).length : S.rapportsResp.filter(r=>r.auteurEmail===S.email && r.statut==="Complément demandé").length) : x.id==="messages" ? S.messages.filter(m=>m.statut==="À envoyer" && (lectureTotale() || domainesMsg().includes(m.domaine))).length : x.id==="consignes" ? (lectureTotale() ? S.consignes.filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today()).length : consignesNonLues()) : x.id==="delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length + (aRole("formation","tuteurs") && !presidence() ? S.demandesCours.filter(d=>d.statut==="Soumise").length : 0) : x.id==="taches" ? S.taches.filter(t=>executeur(t) && t.statut==="À faire").length : x.id==="decisions" ? mesDecisions().filter(d=>(d.exec?.[ek(S.email)]?.statut||"À démarrer")==="À démarrer" && !["Exécutée","Annulée"].includes(d.statut)).length : 0;
+  const nb = x => x.id==="atraiter" ? nbATraiter() : x.id==="equipe" ? nbRedevabilite() : x.id==="notifications" ? nonLues().length : x.id==="tutorat" && can("tut.suivre") ? S.T.nouveaux.length : x.id==="suivi" ? (role()==="tuteurs" ? S.rapportsHebdo.filter(r=>r.statut==="Soumis").length : role()==="accompagnement" ? S.rapportsHebdo.filter(r=>r.statut==="Validé").length : role()==="secretaire" ? etatSuivi().aControler : 0) : x.id==="synthese" ? (role()==="secretaire" ? S.rapportsResp.filter(r=>r.statut==="Transmis").length : presidence() ? S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe).length : S.rapportsResp.filter(r=>r.auteurEmail===S.email && r.statut==="Complément demandé").length) : x.id==="messages" ? S.messages.filter(m=>m.statut==="À envoyer" && (lectureTotale() || domainesMsg().includes(m.domaine))).length : x.id==="consignes" ? (lectureTotale() ? S.consignes.filter(k=>!["Faite","Annulée"].includes(k.statut) && k.echeance<today()).length : consignesNonLues()) : x.id==="delegues" ? S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).length + (aRole("formation","tuteurs") && !presidence() ? S.demandesCours.filter(d=>d.statut==="Soumise").length : 0) : x.id==="taches" ? S.taches.filter(t=>executeur(t) && t.statut==="À faire").length : x.id==="decisions" ? mesDecisions().filter(d=>(d.exec?.[ek(S.email)]?.statut||"À démarrer")==="À démarrer" && !["Exécutée","Annulée"].includes(d.statut)).length : 0;
   navigation(unifie() ? menuUnifie(lab, nb) : VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(unifie() ? c.role : role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
-  main.innerHTML = (v==="accueil" ? heroAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
+  main.innerHTML = (v==="accueil" ? heroAccueil() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
   if (v==="notifications") marquerLu();
   if (v==="accueil"){ $("#main").querySelectorAll("[data-jour-prog]").forEach(a => a.addEventListener("click", () => { S.pf.ref = a.dataset.jourProg; S.pf.vue = "semaine"; })); bindEvs($("#main")); bindGouvCommun(); bindDeleguesCommun(); bindActivite(); $("#main").querySelectorAll("[data-ego]").forEach(a => a.addEventListener("click", () => { S.sub.equipe = a.dataset.ego; })); }
-  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, echeances:bindEcheances, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
+  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, echeances:bindEcheances, atraiter:bindAtraiter, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
   $("#main").querySelectorAll("[data-cons]").forEach(b => b.onclick = () => ficheConsigne(b.dataset.cons));
   if (!["suivi","synthese"].includes(v)){ $("#main").querySelectorAll("[data-rh]").forEach(b => b.onclick = e => { e.preventDefault(); ficheHebdo(b.dataset.rh); }); $("#main").querySelectorAll("[data-dos]").forEach(b => b.onclick = () => ficheDossier(b.dataset.dos)); $("#main").querySelectorAll("[data-syn]").forEach(b => b.onclick = () => ficheSynthese(b.dataset.syn)); }
   $("#main").querySelectorAll("[data-goto-sub]").forEach(a => a.addEventListener("click", () => { S.sub.synthese = a.dataset.gotoSub; }));
@@ -1650,7 +1677,7 @@ function ficheRapport(doc, id){
 }
 
 /* ---- Espace Tuteurs ---- */
-const TVIEWS = [{id:"t-accueil", l:"Mon tableau de bord"},{id:"t-programme", l:"Programme"},{id:"t-aides", l:"Demandes d'aide"},{id:"t-hebdo", l:"Rapport de la semaine"},{id:"t-rapports", l:"Mes rapports"},{id:"t-etudiants", l:"Mes étudiants"},{id:"t-consignes", l:"Consignes"},{id:"t-delegues", l:"Délégués de mon groupe"},{id:"t-taches", l:"Tâches"},{id:"t-reunions", l:"Réunions"},{id:"t-organigramme", l:"Organigramme"},{id:"t-classement", l:"Classement"},{id:"t-notifs", l:"Notifications"},{id:"t-compte", l:"Mon compte"}];
+const TVIEWS = [{id:"t-accueil", l:"Mon tableau de bord"},{id:"t-programme", l:"Programme"},{id:"t-aides", l:"Demandes d'aide"},{id:"t-hebdo", l:"Mes missions"},{id:"t-rapports", l:"Mes rapports"},{id:"t-etudiants", l:"Mes étudiants"},{id:"t-consignes", l:"Consignes"},{id:"t-delegues", l:"Délégués de mon groupe"},{id:"t-taches", l:"Tâches"},{id:"t-reunions", l:"Réunions"},{id:"t-organigramme", l:"Organigramme"},{id:"t-classement", l:"Classement"},{id:"t-notifs", l:"Notifications"},{id:"t-compte", l:"Mon compte"}];
 function tview(){ const h = location.hash.slice(1); return TVIEWS.some(v=>v.id===h) ? h : "t-accueil"; }
 const mesRapports = () => S.T.rapports.filter(r=>r.doc===S.uid);
 function renderTuteur(main, uni){
@@ -1664,7 +1691,11 @@ function renderTuteur(main, uni){
   if (v==="t-reunions"){ main.innerHTML = vReunions(); bindReunions(); return; }
   if (v==="t-organigramme"){ main.innerHTML = vOrganigramme(); bindOrganigramme(); return; }
   if (v==="t-classement"){ main.innerHTML = vClassement(); bindClassement(); return; }
-  if (v==="t-hebdo"){ const r = S.editRH ? rhDe(S.email, S.editRH) : null; S.editRH = null; main.innerHTML = formHebdoHTML(r && ["Brouillon","Retourné"].includes(r.statut) ? r : null); bindFormHebdo(r && ["Brouillon","Retourné"].includes(r.statut) ? r : null); return; }
+  if (v==="t-hebdo"){
+    const m = S.editMission && missionBy(S.editMission), r = m && rapportMission(m);
+    if (m && (!r || ["Brouillon","Retourné"].includes(r.statut))){ main.innerHTML = formHebdoHTML(r, m); bindFormHebdo(r, m); return; }
+    S.editMission = null; main.innerHTML = vMesMissions(); main.querySelectorAll("[data-mis]").forEach(b => b.onclick = () => ficheMission(b.dataset.mis)); return;
+  }
   if (v==="t-rapports"){ main.innerHTML = vTuteurHebdoListe(); main.querySelectorAll("[data-rh]").forEach(b => b.onclick = () => ficheHebdo(b.dataset.rh)); return; }
   if (v==="t-etudiants"){ main.innerHTML = vTuteurEtudiants(); return; }
   if (v==="t-accueil"){ main.innerHTML = vTuteurAccueil() + blocProgramme(); bindEvs(main); main.querySelectorAll("[data-rh]").forEach(b => b.onclick = () => ficheHebdo(b.dataset.rh)); main.querySelectorAll("[data-cons]").forEach(b => b.onclick = () => ficheConsigne(b.dataset.cons)); return; }
@@ -2134,6 +2165,7 @@ const ICO = (() => {
     registre: s('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>'),
     cotisations: s('<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>'),
     echeances: s('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/>'),
+    atraiter: s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M8.5 3.6 7 2M15.5 3.6 17 2"/>'),
     caisse: s('<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M16.5 12.5h2"/><path d="M2.5 9.5h19"/>'),
     depots: s('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
     pedagogie: s('<path d="m2 8 10-5 10 5-10 5z"/><path d="M6 10.5V16c2 2 10 2 12 0v-5.5"/>'),
@@ -2171,7 +2203,7 @@ function initiales(n){ return String(n||"?").trim().split(/\s+/).slice(0,2).map(
 /* items : [{id, l, n}] ; principaux : identifiants à mettre dans la barre basse */
 /* ---------- Navigation institutionnelle (v27) : sept pôles, barre latérale, fil d'Ariane ---------- */
 const POLES = [
-  ["Pilotage", ["accueil","programme","notifications"]],
+  ["Pilotage", ["accueil","atraiter","programme","notifications"]],
   ["Gouvernance", ["decisions","consignes","taches","reunions","organigramme","audit"]],
   ["Rapports et performance", ["equipe","synthese","rapports","evaluations","classement"]],
   ["CVPB Académie", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
@@ -2233,7 +2265,8 @@ function navigation(items, courant, principaux){
     el.style.transform = `perspective(700px) rotateX(${(-y*7).toFixed(2)}deg) rotateY(${(x*9).toFixed(2)}deg) translateZ(6px)`;
   }, {passive:true});
 })();
-function principauxDe(r){
+function principauxDe(r){ const L = principauxDe0(r); return r==="tuteur" ? L : [L[0], "atraiter", ...L.slice(1).filter(x=>x!=="atraiter")].slice(0,4); }
+function principauxDe0(r){
   return ({
     president:["accueil","synthese","consignes","caisse"], vicepresident:["accueil","synthese","suivi","notifications"], tuteurs:["accueil","programme","suivi","notifications"], accompagnement:["accueil","suivi","messages","consignes"],
     encaissement:["accueil","registre","messages","consignes"], caisse:["accueil","caisse","messages","consignes"],
@@ -2334,6 +2367,7 @@ const AIDE_ECRANS = {
   tutorat:["Anciens rapports de séance","L'historique des rapports de séance des tuteurs, dans l'ancien format."],
   etudiants:["Étudiants","Le registre des membres de la CVPB : matricule, niveau, spécialité, statut et situation. La fiche de chaque étudiant réunit paiements, assiduité et notes."],
   registre:["Registre des encaissements","Toutes les recettes, numérotées et inaltérables : une erreur s'annule avec un motif, puis se ressaisit."],
+  atraiter:["À traiter","Tout ce qui vous attend : rapports et demandes à valider (délai 48 h après la soumission) et vos propres rapports à rendre (24 h après la fin de la mission, de la semaine ou de l'activité). Le retard s'affiche en rouge."],
   echeances:["Échéances et accès","Les échéances personnelles des mensualités (jour anniversaire de l'inscription) : rappels à 7 jours, délai de 7 jours après l'échéance, fermeture proposée de l'espace Académie, réouverture automatique dès le paiement."],
   cotisations:["Suivi des cotisations","La situation de chaque étudiant mois par mois : inscription, mensualités payées, arriérés, exonérations."],
   tshirts:["T-shirts","Les tailles choisies par les étudiants, le bon de commande par taille, puis le suivi de la remise."],
@@ -2345,7 +2379,7 @@ const AIDE_ECRANS = {
   "t-accueil":["Mon tableau de bord","Votre résumé de tuteur : rapport de la semaine, étudiants suivis, prochaines séances et consignes."],
   "t-programme":["Programme","Le calendrier de la communauté, avec vos séances de tutorat."],
   "t-aides":["Demandes d'aide","Les questions des étudiants de votre spécialité. Répondez par écrit ou proposez une séance."],
-  "t-hebdo":["Rapport de la semaine","Votre rapport hebdomadaire obligatoire : activités, présences, difficultés des étudiants. Il est validé par le Responsable des Tuteurs."],
+  "t-hebdo":["Mes missions","Les missions que vous confie le Responsable des Tuteurs. Vous rendez un rapport pour chacune, au plus tard 24 h après la fin de la mission ; il est validé dans les 48 h."],
   "t-rapports":["Mes rapports","Vos rapports hebdomadaires et leur statut : soumis, validé, retourné pour correction."],
   "t-etudiants":["Mes étudiants","Les étudiants qui vous sont affectés et leur assiduité au tutorat."],
   "t-consignes":["Consignes","Les consignes de la Présidence qui vous concernent, à marquer lues puis faites."],
@@ -3275,11 +3309,14 @@ function histoHTML(h){
 }
 
 /* ---------- Indicateurs (calculés à la volée) ---------- */
+/* v39 : les rapports attendus sont ceux des MISSIONS terminées (plus d'obligation hebdomadaire).
+   Sans semaine : missions terminées depuis 30 jours (et toutes celles dont le rapport est en retard). */
 function etatSuivi(sem){
-  sem = sem || derniereSemaineDue();
+  const limite = addJ(today(), -30);
+  const M = missionsDues(sem).filter(m => sem || m.fin >= limite || !rapportMission(m) || rapportMission(m).statut==="Brouillon");
+  const lignes = M.map(m => { const r = rapportMission(m), ok = r && r.statut!=="Brouillon"; return {m, t:{em:m.tuteurEmail, nom:m.tuteurNom}, r: ok ? r : null, st: ok ? r.statut : (nowISO() > echeanceMission(m) ? "Non soumis" : "Attendu")}; });
   const tut = tuteursActifs();
-  const lignes = tut.map(t => { const r = sem && rhDe(t.em, sem); return {t, r, st: r ? r.statut : (sem ? "Non soumis" : "—")}; });
-  const R = S.rapportsHebdo.filter(r=>r.semaine===sem);
+  const R = lignes.map(l => l.r).filter(Boolean);
   const soumis = R.filter(r=>r.statut!=="Brouillon");
   const affectes = new Set(S.affectations.flatMap(a=>a.etudiants||[]));
   const suivis = new Set(soumis.flatMap(r=>r.etudiants||[]));
@@ -3287,7 +3324,7 @@ function etatSuivi(sem){
   const nonSuivis = actifs.filter(s=>!suivis.has(s.matricule));
   const sansTuteur = actifs.filter(s=>!affectes.has(s.matricule));
   const difficulte = new Set(soumis.flatMap(r=>(r.accompagnement||[]).map(x=>x.matricule)));
-  return {sem, lignes, attendus: tut.length, soumis: soumis.length, valides: R.filter(r=>["Validé","Exploité","Contrôlé"].includes(r.statut)).length,
+  return {sem: sem || null, lignes, attendus: lignes.length, soumis: soumis.length, valides: R.filter(r=>["Validé","Exploité","Contrôlé"].includes(r.statut)).length,
     retard: lignes.filter(l=>l.st==="Non soumis").length, enAttente: S.rapportsHebdo.filter(r=>r.statut==="Soumis").length, retournes: S.rapportsHebdo.filter(r=>r.statut==="Retourné").length,
     aExploiter: S.rapportsHebdo.filter(r=>r.statut==="Validé").length, aControler: S.rapportsHebdo.filter(r=>["Validé","Exploité"].includes(r.statut) && !r.controle?.le).length,
     controles: S.rapportsHebdo.filter(r=>r.statut==="Contrôlé").length, affectes: affectes.size, suivis: suivis.size, nonSuivis, sansTuteur, difficulte,
@@ -3312,12 +3349,12 @@ function alertesSuivi(){
   const aidesN = voitAides() ? aidesVisibles().filter(x=>x.statut==="Nouvelle") : [];
   if (aidesN.length) add("warn", `${aidesN.length} demande(s) d'aide d'étudiant(s) sans réponse`, aidesN.slice(0,3).map(x=>`${x.nom} : ${x.sujet}`).join(" · "), ["pedagogie","tuteur","tuteurs","formation","accompagnement","president"], role()==="tuteur" ? "#t-aides" : "#aides");
   const E = etatSuivi(), X = etatAccomp();
-  if (E.sem && E.retard) add("bad", `${E.retard} rapport(s) hebdomadaire(s) non soumis`, `${semLib(E.sem)} : ${E.lignes.filter(l=>l.st==="Non soumis").map(l=>l.t.nom).join(", ")}`, ["tuteurs","secretaire","president"], "#suivi");
+  if (E.retard) add("bad", `${E.retard} rapport(s) de mission en retard`, E.lignes.filter(l=>l.st==="Non soumis").map(l=>`${l.t.nom} (« ${l.m.titre} »)`).join(", "), ["tuteurs","secretaire","president"], "#suivi");
   if (E.enAttente) add("warn", `${E.enAttente} rapport(s) en attente de validation`, "À examiner par le Responsable des Tuteurs", ["tuteurs","president"], "#suivi");
   if (E.retournes) add("info", `${E.retournes} rapport(s) retourné(s) pour correction`, "En attente de la correction du tuteur", ["tuteurs","secretaire"], "#suivi");
   if (E.aExploiter) add("warn", `${E.aExploiter} rapport(s) validé(s) à exploiter`, "Identifier les étudiants en difficulté et ouvrir les suivis", ["accompagnement"], "#suivi");
   if (E.aControler) add("info", `${E.aControler} rapport(s) validé(s) à contrôler`, "Contrôle et consolidation du Secrétariat général", ["secretaire"], "#suivi");
-  if (E.sem && E.nonSuivis.length) add("warn", `${E.nonSuivis.length} étudiant(s) non suivi(s) la ${semLib(E.sem)}`, E.nonSuivis.slice(0,5).map(s=>s.nom).join(", ")+(E.nonSuivis.length>5?"…":""), ["tuteurs","accompagnement","secretaire"], "#suivi");
+  if (false && E.nonSuivis.length) add("warn", `${E.nonSuivis.length} étudiant(s) non suivi(s)`, E.nonSuivis.slice(0,5).map(s=>s.nom).join(", ")+(E.nonSuivis.length>5?"…":""), ["tuteurs","accompagnement","secretaire"], "#suivi");
   if (E.sansTuteur.length && S.affectations.length) add("info", `${E.sansTuteur.length} apprenant(s) sans tuteur affecté`, E.sansTuteur.slice(0,5).map(s=>s.nom).join(", "), ["tuteurs"], "#suivi");
   if (X.intervention.length) add("bad", `${X.intervention.length} suivi(s) nécessitant une intervention`, X.intervention.slice(0,4).map(d=>`${d.nom} : ${d.difficulte}`).join(" · "), ["accompagnement","secretaire","president","tuteurs"], "#suivi");
   const signales = new Set([...E.difficulte, ...X.ouverts.map(d=>d.matricule)]);
@@ -3332,16 +3369,286 @@ function alertesSuivi(){
   if (rr.length) add("info", `${rr.length} rapport(s) de responsable à examiner`, rr.map(r=>r.auteurNom).join(", "), ["secretaire"], "#synthese");
   const syn = S.syntheses.filter(s=>s.statut==="Transmise" && !s.luLe);
   if (syn.length) add("info", `${syn.length} synthèse(s) hebdomadaire(s) non lue(s)`, syn.map(s=>semLib(s.semaine)).join(" · "), ["president"], "#synthese");
-  /* Tuteur : son propre rapport */
-  if (role()==="tuteur"){
-    const s = derniereSemaineDue(), r = s && rhDe(S.email, s);
-    if (s && (!r || r.statut==="Brouillon")) add("bad", "Rapport hebdomadaire en retard", `${semLib(s)} : à soumettre sans attendre`, ["tuteur"], "#t-hebdo");
-    S.rapportsHebdo.filter(x=>x.tuteurEmail===S.email && x.statut==="Retourné").forEach(x=>add("warn", "Rapport retourné pour correction", `${semLib(x.semaine)} : ${x.validation?.obs||""}`, ["tuteur"], "#t-rapports"));
+  /* Tuteur : ses missions et ses rapports */
+  if (aRole("tuteur") && !presidence()){
+    mesMissions().forEach(m => { const [st] = etatMission(m);
+      if (st==="Rapport en retard") add("bad", `Rapport de mission en retard : ${m.titre}`, `Il fallait le rendre avant le ${hFR(echeanceMission(m))}. À soumettre sans attendre.`, ["tuteur"], "#t-hebdo");
+      else if (st==="Rapport attendu") add("warn", `Rapport de mission à rendre : ${m.titre}`, `Avant le ${hFR(echeanceMission(m))} (${rebours(echeanceMission(m))}).`, ["tuteur"], "#t-hebdo");
+      else if (st==="En cours" || st==="À venir") add("info", `Mission ${st==="En cours"?"en cours":"à venir"} : ${m.titre}`, `${dFR(m.debut)} → ${dFR(m.fin)} · rapport avant le ${hFR(echeanceMission(m))}`, ["tuteur"], "#t-hebdo"); });
+    S.rapportsHebdo.filter(x=>x.tuteurEmail===S.email && x.statut==="Retourné").forEach(x=>add("warn", "Rapport retourné pour correction", `${libRap(x)} : ${x.validation?.obs||""}`, ["tuteur"], "#t-rapports"));
   }
   return A;
 }
 
-/* ---------- Rapport hebdomadaire : saisie par le tuteur ---------- */
+
+/* =====================================================================
+   v39 · FORMULAIRES PROFESSIONNELS : en-tête coloré, sections numérotées, barre d'actions fixe
+   ===================================================================== */
+const REQ = '<span class="req" aria-hidden="true"> *</span>';
+const FICO = {
+  mission:'<path d="M4 20V5a1 1 0 0 1 1-1h9l-1.5 4L14 12H5"/><path d="M4 20h16"/>',
+  rapport:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  demande:'<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+  equipe:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11a3 3 0 1 0 0-6M21 20c0-2.5-1.5-4.6-3.6-5.5"/>',
+  activite:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+};
+const fIco = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FICO[k]||FICO.rapport}</svg>`;
+/* page = true : en-tête en haut d'une page (pas dans un panneau) */
+const enteteForm = (kicker, titre, sous, ico, page) => `<header class="fhead${page?" page":""}"><span class="fhead-i">${fIco(ico)}</span><div><span class="fhead-k">${esc(kicker)}</span><h2>${esc(titre)}</h2>${sous?`<p>${esc(sous)}</p>`:""}</div></header>`;
+const section = (n, titre, sous, corps) => `<section class="fsec"><div class="fsec-h"><span class="fsec-n">${n}</span><div><h3>${esc(titre)}</h3>${sous?`<p>${esc(sous)}</p>`:""}</div></div><div class="fsec-b">${corps}</div></section>`;
+document.addEventListener("click", e => { const b = e.target.closest("[data-mis]"); if (b && !b.onclick){ e.preventDefault(); ficheMission(b.dataset.mis); } });
+
+/* =====================================================================
+   v39 · MISSIONS DES TUTEURS — un rapport par mission (plus de rapport hebdomadaire obligatoire)
+   Le Responsable des Tuteurs confie une mission (objectif, étudiants, dates). Le tuteur rend son rapport
+   au plus tard DELAIS().remise heures après la fin ; la validation est attendue DELAIS().validation heures après la soumission.
+   ===================================================================== */
+const DELAIS = () => ({remise: Number(P().delais?.remise ?? 24), validation: Number(P().delais?.validation ?? 48)});
+const plusH = (iso, h) => new Date(new Date(iso).getTime() + h*36e5).toISOString();
+const finDe = d => new Date(d + "T23:59:00").toISOString();
+const echeanceMission = m => plusH(finDe(m.fin), DELAIS().remise);
+const rmId = (em, mid) => em + "_" + mid;
+const rapportMission = m => S.rapportsHebdo.find(r => r.missionId === m.id);
+const missionBy = id => S.missions.find(m => m.id === id);
+const libRap = r => r?.missionTitre ? `Mission « ${r.missionTitre} »` : semLib(r.semaine);
+const hFR = iso => { const d = new Date(iso); return `${d.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})} à ${d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`; };
+/* « dans 5 h », « dans 2 j », « en retard de 3 h » */
+function rebours(iso){
+  const ms = new Date(iso) - Date.now(), h = Math.round(Math.abs(ms)/36e5), t = h < 48 ? `${Math.max(1,h)} h` : `${Math.round(h/24)} j`;
+  return ms >= 0 ? `dans ${t}` : `en retard de ${t}`;
+}
+const peutMissions = () => presidence() || aRole("tuteurs");
+function etatMission(m){
+  if (m.statut === "Annulée") return ["Annulée","mute"];
+  const r = rapportMission(m);
+  if (r && r.statut !== "Brouillon") return [r.statut==="Soumis" ? "Rapport à valider" : r.statut==="Retourné" ? "Rapport à corriger" : "Rapport " + r.statut.toLowerCase(), STATUT_RH[r.statut] ?? "mute"];
+  if (today() < m.debut) return ["À venir","mute"];
+  if (today() <= m.fin) return ["En cours","info"];
+  return nowISO() <= echeanceMission(m) ? ["Rapport attendu","warn"] : ["Rapport en retard","bad"];
+}
+const pillMission = m => { const [l,c] = etatMission(m); return `<span class="pill ${c}">${esc(l)}</span>`; };
+const mesMissions = () => S.missions.filter(m => m.tuteurEmail === S.email && m.statut !== "Annulée").sort((a,b) => a.fin.localeCompare(b.fin));
+/* missions dont le rapport est exigible (fin passée) ; option : celles finies une semaine donnée */
+const missionsDues = sem => S.missions.filter(m => m.statut !== "Annulée" && m.fin < today() && (!sem || lundiDe(m.fin) === sem));
+
+function ligneMission(m, gestion){
+  const r = rapportMission(m), n = (m.etudiants||[]).length;
+  const ech = r && r.statut !== "Brouillon" ? "" : today() > m.fin ? ` · rapport ${nowISO() > echeanceMission(m) ? `<b class="t-bad">${rebours(echeanceMission(m))}</b>` : `avant le ${hFR(echeanceMission(m))}`}` : "";
+  return `<button class="citem mis ${etatMission(m)[1]==="bad"?"late":etatMission(m)[1]==="ok"?"done":""}" data-mis="${esc(m.id)}">
+    <span class="t">${esc(m.titre)} ${pillMission(m)}</span>
+    <span class="m"><span>${gestion?`${esc(m.tuteurNom)} · `:""}${dFR(m.debut)} → ${dFR(m.fin)} · ${n} étudiant(s)${ech}</span></span></button>`;
+}
+function vMissions(){
+  const f = S.mf ||= {st:""}, L0 = S.missions.slice().sort((a,b) => b.fin.localeCompare(a.fin));
+  const st = m => etatMission(m)[0];
+  const L = f.st ? L0.filter(m => st(m) === f.st) : L0.filter(m => m.statut !== "Annulée");
+  const n = x => L0.filter(m => st(m) === x).length;
+  return `<div class="kpis">${kpi(n("En cours"),"missions en cours")}${kpi(n("Rapport attendu"),"rapports attendus", n("Rapport attendu")?"warn":"")}${kpi(n("Rapport en retard"),"rapports en retard", n("Rapport en retard")?"bad":"g")}${kpi(n("Rapport à valider"),"rapports à valider", n("Rapport à valider")?"warn":"g")}</div>
+  <div class="spread"><select id="mfS" aria-label="État" style="max-width:260px">${opts(["À venir","En cours","Rapport attendu","Rapport en retard","Rapport à valider","Rapport à corriger","Rapport validé","Rapport exploité","Rapport contrôlé","Annulée"], f.st, "Missions actives")}</select>
+  ${peutMissions() ? `<button class="btn primary" id="misNew">${ICO.nouveau} Confier une mission</button>` : ""}</div>
+  <p class="small muted">Un tuteur ne rend un rapport que pour une mission qui lui a été confiée : à remettre au plus tard ${DELAIS().remise} h après la fin de la mission, puis à valider dans les ${DELAIS().validation} h.</p>
+  ${L.length ? `<div class="clist">${L.map(m => ligneMission(m, true)).join("")}</div>` : `<div class="empty">Aucune mission${f.st?" dans cet état":""}. ${peutMissions()?"Confiez une mission à un tuteur pour qu'il rende un rapport.":""}</div>`}`;
+}
+function formMission(id){
+  const m0 = id ? missionBy(id) : null, T = tuteursActifs();
+  const m = m0 || {titre:"", objectif:"", consignes:"", tuteurEmail:"", etudiants:[], debut:today(), fin:addJ(today(),6)};
+  const etuDe = em => { const aff = affDe(em); const c = S.comptes[em] || {}, code = codeSp(c.specialite);
+    const L = aff.length ? aff.map(etuBy).filter(Boolean) : S.etudiants.filter(s => s.statut!=="Inactif" && (!c.niveau || s.niveau===c.niveau) && (!code || String(s.specialite).includes(`(${code})`)));
+    return L.sort((a,b) => a.nom.localeCompare(b.nom,"fr")); };
+  openSheet(`${enteteForm("Mission de tutorat", m0 ? "Modifier la mission" : "Confier une mission à un tuteur", "Le tuteur ne rend un rapport que pour les missions que vous lui confiez.", "mission")}
+  <form id="mf" class="form fpro" novalidate>
+    ${section(1, "La mission", "Ce que le tuteur doit accomplir", `
+      <label class="f" for="mi_t">Intitulé de la mission${REQ}<input type="text" id="mi_t" maxlength="120" value="${esc(m.titre)}" placeholder="Ex. Révision de l'examen de Bases de données"></label>
+      <label class="f" for="mi_o">Objectif attendu${REQ}<textarea id="mi_o" maxlength="1200" placeholder="Résultat concret attendu à la fin de la mission">${esc(m.objectif)}</textarea></label>
+      <label class="f" for="mi_c">Consignes particulières<textarea id="mi_c" maxlength="1200" placeholder="Supports, modalités, points d'attention (facultatif)">${esc(m.consignes||"")}</textarea></label>`)}
+    ${section(2, "Tuteur et étudiants", "Qui fait quoi, pour qui", `
+      <label class="f" for="mi_u">Tuteur${REQ}<select id="mi_u" ${m0?"disabled":""}>${opts(T.map(t=>[t.em, `${t.nom} · ${codeSp(t.specialite)||""} ${t.niveau||""}`]), m.tuteurEmail, "Choisir le tuteur…")}</select></label>
+      <div id="mi_e"></div>`)}
+    ${section(3, "Calendrier", "Dates de la mission et échéances", `
+      <div class="g2"><label class="f" for="mi_d">Début${REQ}<input type="date" id="mi_d" value="${esc(m.debut)}"></label><label class="f" for="mi_f">Fin${REQ}<input type="date" id="mi_f" value="${esc(m.fin)}"></label></div>
+      <div class="ech-box" id="mi_x"></div>`)}
+    <div class="factions"><button type="submit" class="btn primary">${m0 ? "Enregistrer la mission" : "Confier la mission"}</button><button type="button" class="btn" data-close>Annuler</button></div>
+  </form>`);
+  const dessineE = () => { const em = $("#mi_u").value, L = em ? etuDe(em) : [], sel = new Set(m0 ? m.etudiants : L.map(s=>s.matricule));
+    $("#mi_e").innerHTML = em ? `<p class="flabel">Étudiants concernés${REQ} <span class="small muted">(${L.length} rattaché(s) à ce tuteur)</span></p>${L.length ? `<div class="checks cols2">${L.map(s=>`<label><input type="checkbox" name="mi_s" value="${esc(s.matricule)}" ${sel.has(s.matricule)?"checked":""}> ${esc(s.nom)} <span class="small muted num">${esc(s.niveau||"")}</span></label>`).join("")}</div>` : `<div class="empty">Aucun étudiant rattaché à ce tuteur : affectez-lui d'abord ses étudiants (onglet Affectations).</div>`}` : `<p class="hint">Choisissez d'abord le tuteur.</p>`; };
+  const dessineX = () => { const f = $("#mi_f").value; if (!f) { $("#mi_x").innerHTML = ""; return; }
+    const e = plusH(finDe(f), DELAIS().remise);
+    $("#mi_x").innerHTML = `<div><span class="small muted">Rapport du tuteur attendu au plus tard</span><b>${hFR(e)}</b></div><div><span class="small muted">Validation attendue</span><b>${DELAIS().validation} h après la soumission</b></div>`; };
+  $("#mi_u").onchange = dessineE; $("#mi_f").onchange = dessineX; dessineE(); dessineX();
+  $("#mf").onsubmit = async ev => { ev.preventDefault();
+    const em = $("#mi_u").value, etudiants = [...$("#mf").querySelectorAll('input[name="mi_s"]:checked')].map(i=>i.value);
+    const d = {titre:$("#mi_t").value.trim().replace(/\s+/g," "), objectif:$("#mi_o").value.trim(), consignes:$("#mi_c").value.trim(), debut:$("#mi_d").value, fin:$("#mi_f").value};
+    const manque = [!d.titre && "l'intitulé", !d.objectif && "l'objectif", !em && "le tuteur", em && !etudiants.length && "au moins un étudiant", (!d.debut || !d.fin) && "les dates"].filter(Boolean);
+    if (manque.length) return toast("À compléter : " + manque.join(", "));
+    if (d.fin < d.debut) return toast("La fin de la mission précède son début.");
+    const mid = m0?.id || gid("MIS"), t = S.comptes[em] || {};
+    const data = {...(m0||{}), ...d, etudiants, tuteurEmail:em, tuteurNom:t.nom||em, specialite:t.specialite||"", niveau:t.niveau||"", statut:"Active", majLe:nowISO(),
+      ...(m0 ? {} : {creeLe:nowISO(), creeParEmail:S.email, creeParNom:compte().nom}), historique: ajoute(m0?.historique, trace(m0 ? "Mission modifiée" : "Mission confiée", "Active"))};
+    delete data.id;
+    if (await write(() => S.db.doc("missions/"+mid).set(data), m0 ? "Mission mise à jour" : "Mission confiée au tuteur")){
+      log("mission", `${m0?"Mission modifiée":"Nouvelle mission"} pour ${data.tuteurNom} : « ${data.titre} » (${dFR(d.debut)} → ${dFR(d.fin)}). Rapport attendu avant le ${hFR(echeanceMission(data))}.`, ["e:"+em, "tuteurs"]);
+      closeSheet();
+    }
+  };
+}
+function ficheMission(id){
+  const m = missionBy(id); if (!m) return;
+  const r = rapportMission(m), moi = m.tuteurEmail === S.email, gere = peutMissions();
+  openSheet(`${enteteForm("Mission de tutorat", m.titre, `${m.tuteurNom} · ${dFR(m.debut)} → ${dFR(m.fin)}`, "mission")}
+    <div class="fsec"><div class="fsec-b">
+      <dl class="dl"><dt>État</dt><dd>${pillMission(m)}</dd><dt>Tuteur</dt><dd>${esc(m.tuteurNom)}</dd><dt>Confiée par</dt><dd>${esc(m.creeParNom||"")}</dd>
+      <dt>Rapport attendu</dt><dd>avant le ${hFR(echeanceMission(m))}${!r || r.statut==="Brouillon" ? ` · <span class="small">${rebours(echeanceMission(m))}</span>` : ""}</dd></dl>
+      <h4>Objectif</h4><p>${esc(m.objectif)}</p>${m.consignes?`<h4>Consignes</h4><p>${esc(m.consignes)}</p>`:""}
+      <h4>Étudiants (${(m.etudiants||[]).length})</h4><p class="small">${(m.etudiants||[]).map(nomEtu).map(esc).join(" · ")}</p>
+    </div></div>
+    <div class="factions">
+      ${moi && m.statut!=="Annulée" && (!r || ["Brouillon","Retourné"].includes(r.statut)) && today() >= m.debut ? `<button class="btn primary" id="mfR">${r?.statut==="Retourné"?"Corriger mon rapport":"Rédiger mon rapport"}</button>` : ""}
+      ${r && r.statut!=="Brouillon" ? `<button class="btn" id="mfV">Voir le rapport</button>` : ""}
+      ${gere && m.statut!=="Annulée" && (!r || r.statut==="Brouillon") ? `<button class="btn" id="mfE">Modifier</button><button class="btn danger" id="mfA">Annuler la mission</button>` : ""}
+      <button class="btn ghost" data-close>Fermer</button></div>`);
+  $("#mfR") && ($("#mfR").onclick = () => { S.editMission = m.id; closeSheet(); location.hash = "t-hebdo"; render(); });
+  $("#mfV") && ($("#mfV").onclick = () => { closeSheet(); ficheHebdo(r.id); });
+  $("#mfE") && ($("#mfE").onclick = () => formMission(m.id));
+  $("#mfA") && ($("#mfA").onclick = async () => { if (!confirm("Annuler cette mission ? Le tuteur n'aura plus de rapport à rendre.")) return;
+    if (await write(() => S.db.doc("missions/"+m.id).update({statut:"Annulée", majLe:nowISO(), historique: ajoute(m.historique, trace("Mission annulée", "Annulée"))}), "Mission annulée")){ log("mission", `Mission annulée : « ${m.titre} » (${m.tuteurNom})`, ["e:"+m.tuteurEmail, "tuteurs"]); closeSheet(); } });
+}
+/* Page du tuteur : ses missions, puis le formulaire de rapport de la mission choisie */
+function vMesMissions(){
+  const L = mesMissions();
+  const aFaire = L.filter(m => { const r = rapportMission(m); return today() >= m.debut && (!r || ["Brouillon","Retourné"].includes(r.statut)); });
+  return `${enteteForm("Mes missions", "Rapports de mission", "Vous rendez un rapport pour chaque mission que le Responsable des Tuteurs vous confie.", "mission", true)}
+  ${aFaire.length ? `<div class="card"><h3>Rapports à rédiger</h3><div class="clist">${aFaire.map(m => ligneMission(m)).join("")}</div></div>` : `<div class="card"><div class="empty">Aucun rapport à rédiger pour le moment. Vous serez prévenu dès qu'une mission vous sera confiée.</div></div>`}
+  ${L.length > aFaire.length ? `<div class="card"><h3>Toutes mes missions</h3><div class="clist">${L.filter(m=>!aFaire.includes(m)).map(m => ligneMission(m)).join("")}</div></div>` : ""}`;
+}
+
+
+/* =====================================================================
+   v39 · ÉCHÉANCES DES RAPPORTS ET DES VALIDATIONS (« À traiter »)
+   Remise : DELAIS().remise h après la fin de la mission, de la semaine ou de l'activité.
+   Validation : DELAIS().validation h après la soumission (ou après l'étape précédente).
+   Le responsable concerné est prévenu dans l'application et par une notification du téléphone.
+   ===================================================================== */
+const depuisH = (r, statuts) => { const h = (r.historique||[]).filter(x => statuts.includes(x.statut)).pop(); return h?.le || r.soumisLe || r.transmisLe || r.majLe || r.creeLe || nowISO(); };
+function aValider(){
+  const L = [], add = (type, r, titre, auteur, depuis, ouvrir) => L.push({cle:type+"|"+r.id, type, titre, auteur:auteur||"", depuis, echeance: plusH(depuis, DELAIS().validation), ouvrir});
+  if (presidence() || aRole("tuteurs")) S.rapportsHebdo.filter(r=>r.statut==="Soumis").forEach(r => add("Rapport de mission", r, libRap(r), r.tuteurNom, depuisH(r,["Soumis"]), () => ficheHebdo(r.id)));
+  if (aRole("accompagnement") && !presidence()) S.rapportsHebdo.filter(r=>r.statut==="Validé").forEach(r => add("Rapport à exploiter", r, libRap(r), r.tuteurNom, depuisH(r,["Validé"]), () => ficheHebdo(r.id)));
+  S.rapportsDelegues.filter(r=>r.statut==="Soumis" && mesVisas(r).some(k=>!r.visas?.[k])).forEach(r => add("Rapport de délégué", r, semLib(r.semaine), r.delegueNom||r.nom, depuisH(r,["Soumis"]), () => ficheRapportDelegue(r.id)));
+  S.rapportsEquipe.filter(r=>statutRE(r)==="Soumis" && jExamine(r)).forEach(r => add("Rapport hebdomadaire", r, semLib(r.semaine), r.nom, depuisH(r,["Soumis"]), () => ficheRE(r.id)));
+  raAExaminer().forEach(r => add(r.statut==="Contrôlé" ? "Rapport d'activité à valider" : "Rapport d'activité à contrôler", r, r.titre, r.auteurNom, depuisH(r,[r.statut]), () => ficheRA(r.id)));
+  if (aRole("secretaire") && !presidence()) S.rapportsResp.filter(r=>r.statut==="Transmis").forEach(r => add("Rapport de responsable", r, r.titre||r.periode||"", r.auteurNom, depuisH(r,["Transmis"]), () => ficheRapportResp(r.id)));
+  if (presidence() || aRole("formation","tuteurs") || estTuteurR()) S.demandesCours.filter(d=>d.statut==="Soumise" && (presidence() || aRole("formation","tuteurs") || d.groupe===groupeDe(compte()))).forEach(d => add("Demande de cours", d, d.titre||d.cours||d.matiere||"Demande", d.delegueNom||"", d.creeLe||d.majLe, () => ficheDemandeCours(d.id)));
+  if (peutRepondreAide()) aidesVisibles().filter(a=>a.statut==="Nouvelle").forEach(a => add("Demande d'aide", a, a.sujet||"", a.nom, a.creeLe||a.le, () => repondreAide(a.id)));
+  return L.sort((a,b) => a.echeance.localeCompare(b.echeance));
+}
+/* Ce que JE dois rendre, avec l'échéance (remise = fin de période + délai) */
+function aRendre(){
+  const L = [], add = (type, titre, echeance, lien, ouvrir) => L.push({cle:type+"|"+titre, type, titre, echeance, lien, ouvrir});
+  if (aRole("tuteur") && !presidence()) mesMissions().forEach(m => { const [st] = etatMission(m); if (["Rapport attendu","Rapport en retard"].includes(st)) add("Rapport de mission", m.titre, echeanceMission(m), "#t-hebdo", () => ficheMission(m.id)); });
+  if (jeSuisEquipe()){ const lun = addJ(lundiDe(today()), -7); if (lun >= debutRE() && !S.rapportsEquipe.some(r=>r.email===S.email && r.semaine===lun)) add("Rapport hebdomadaire", semLib(lun), plusH(finDe(addJ(lun,6)), DELAIS().remise), "#equipe"); }
+  if (estDelegue() && !presidence()){ const lun = addJ(lundiDe(today()), -7), r = S.rapportsDelegues.find(x=>x.delegueEmail===S.email && x.semaine===lun); if (!r || r.statut==="Brouillon") add("Rapport de délégué", semLib(lun), plusH(finDe(addJ(lun,6)), DELAIS().remise), "#delegues"); }
+  try { mesRAaFaire().forEach(e => add("Rapport d'activité", e.titre, plusH(finDe(String(e.date||e.debut||today()).slice(0,10)), DELAIS().remise), "#equipe", () => ficheProg(e.id))); } catch(e){}
+  return L.sort((a,b) => a.echeance.localeCompare(b.echeance));
+}
+/* Mes rapports soumis, en attente d'une décision (pour suivre le délai de validation) */
+function mesEnAttente(){
+  const L = [], add = (type, titre, depuis) => L.push({type, titre, depuis, echeance: plusH(depuis, DELAIS().validation)});
+  S.rapportsHebdo.filter(r=>r.tuteurEmail===S.email && r.statut==="Soumis").forEach(r => add("Rapport de mission", libRap(r), depuisH(r,["Soumis"])));
+  S.rapportsEquipe.filter(r=>r.email===S.email && statutRE(r)==="Soumis").forEach(r => add("Rapport hebdomadaire", semLib(r.semaine), depuisH(r,["Soumis"])));
+  S.rapportsDelegues.filter(r=>r.delegueEmail===S.email && r.statut==="Soumis").forEach(r => add("Rapport de délégué", semLib(r.semaine), depuisH(r,["Soumis"])));
+  return L;
+}
+const retardTxt = x => nowISO() > x.echeance ? `<b class="t-bad">${rebours(x.echeance)}</b>` : `avant le ${hFR(x.echeance)} · <span class="muted">${rebours(x.echeance)}</span>`;
+const nbATraiter = () => { try { return aValider().length + aRendre().filter(x=>nowISO() > x.echeance).length; } catch(e){ return 0; } };
+function vAtraiter(){
+  const V = aValider(), R = aRendre(), A = mesEnAttente(), retV = V.filter(x=>nowISO() > x.echeance).length, retR = R.filter(x=>nowISO() > x.echeance).length;
+  const ligne = (x, i, k) => `<button class="citem ech ${nowISO() > x.echeance ? "late" : ""}" data-at="${k}${i}"><span class="ech-d" style="--r:${Math.max(0, Math.min(1, (new Date(x.echeance) - Date.now()) / (DELAIS().validation*36e5)))}"></span><span class="t"><span class="pill mute">${esc(x.type)}</span> ${esc(x.titre)}</span><span class="m"><span>${x.auteur?esc(x.auteur)+" · ":""}${retardTxt(x)}</span></span></button>`;
+  return `${enteteForm("Pilotage", "À traiter", `Rapports à valider sous ${DELAIS().validation} h et rapports à rendre sous ${DELAIS().remise} h. Vous êtes prévenu dès qu'un rapport vous attend.`, "rapport", true)}
+  <div class="kpis">${kpi(V.length,"à valider", V.length?"warn":"g")}${kpi(retV,"validations en retard", retV?"bad":"g")}${kpi(R.length,"rapports à rendre", R.length?"warn":"g")}${kpi(retR,"rendus en retard", retR?"bad":"g")}</div>
+  <div class="card"><h3>En attente de ma décision</h3>${V.length ? `<div class="clist">${V.map((x,i)=>ligne(x,i,"v")).join("")}</div>` : `<div class="empty">Rien ne vous attend. Bravo !</div>`}</div>
+  <div class="card"><h3>Mes rapports à rendre</h3>${R.length ? `<div class="clist">${R.map((x,i)=>ligne(x,i,"r")).join("")}</div>` : `<div class="empty">Aucun rapport à rendre pour le moment.</div>`}</div>
+  ${A.length ? `<div class="card"><h3>Mes rapports en attente de validation</h3><div class="plist">${A.map(x=>`<div class="prow"><span><b>${esc(x.titre)}</b><br><span class="small muted">${esc(x.type)} · décision attendue ${retardTxt(x)}</span></span></div>`).join("")}</div></div>` : ""}
+  ${presidence() ? `<details class="card"><summary>Délais des rapports</summary><p class="small muted">S'appliquent à tous les rapports (missions des tuteurs, rapports hebdomadaires, délégués, activités) et aux demandes.</p>
+    <div class="g2"><label class="f" for="dl_r">Remise du rapport (heures après la fin)<input type="number" id="dl_r" min="1" max="336" value="${DELAIS().remise}"></label><label class="f" for="dl_v">Validation (heures après la soumission)<input type="number" id="dl_v" min="1" max="336" value="${DELAIS().validation}"></label></div>
+    <div class="row"><button class="btn" id="dl_ok">Enregistrer les délais</button></div></details>` : ""}`;
+}
+function bindAtraiter(){
+  const V = aValider(), R = aRendre();
+  $("#main").querySelectorAll("[data-at]").forEach(b => b.onclick = () => { const k = b.dataset.at, x = (k[0]==="v" ? V : R)[Number(k.slice(1))]; if (!x) return; if (x.ouvrir) x.ouvrir(); else if (x.lien) location.hash = x.lien; });
+  $("#dl_ok") && ($("#dl_ok").onclick = async () => { const r = Number($("#dl_r").value), v = Number($("#dl_v").value); if (!(r>0 && v>0)) return toast("Indiquez des délais en heures.");
+    if (await write(() => S.db.doc("parametres/general").update({delais:{remise:r, validation:v}}), "Délais enregistrés")) log("parametres", `Délais des rapports : remise ${r} h, validation ${v} h`, ["president","secretaire"]); });
+}
+/* Alertes d'accueil + notifications du téléphone (nouveau rapport à valider, retard) */
+function alertesEcheances(){
+  const A = [], V = aValider(), R = aRendre(), ret = V.filter(x=>nowISO() > x.echeance);
+  if (ret.length) A.push({niv:"bad", titre:`${ret.length} validation(s) en retard`, detail: ret.slice(0,3).map(x=>`${x.type} : ${x.titre}${x.auteur?` (${x.auteur})`:""}`).join(" · "), pour:["moi"], lien:"#atraiter"});
+  const ok = V.length - ret.length;
+  if (ok) A.push({niv:"warn", titre:`${ok} rapport(s) ou demande(s) en attente de votre validation`, detail:`À traiter sous ${DELAIS().validation} h · le plus proche ${rebours(V.find(x=>nowISO() <= x.echeance).echeance)}`, pour:["moi"], lien:"#atraiter"});
+  R.filter(x=>x.type!=="Rapport de mission").forEach(x => A.push({niv: nowISO() > x.echeance ? "bad" : "warn", titre:`${x.type} à rendre : ${x.titre}`, detail: nowISO() > x.echeance ? `En retard (${rebours(x.echeance)})` : `Avant le ${hFR(x.echeance)}`, pour:["moi"], lien:"#atraiter"}));
+  return A;
+}
+function veilleEcheances(){
+  if (!S.C || !S.uid || (window.CVPB_APERCU && window.CVPB_APERCU())) return;
+  let V; try { V = aValider(); } catch(e){ return; }
+  const vus = S.attVus || (S.attVus = new Set(V.map(x=>x.cle)));      // premier passage : on mémorise sans notifier
+  V.filter(x => !vus.has(x.cle)).forEach(x => { vus.add(x.cle); notifierSysteme(`${x.type} à valider : ${x.titre}${x.auteur?` (${x.auteur})`:""}. Délai : ${DELAIS().validation} h.`); toast(`Nouveau : ${x.type.toLowerCase()} à valider`); });
+  const jour = "ech-ret|" + today(); let fait = {}; try { fait = JSON.parse(localStorage.getItem(jour) || "{}"); } catch(e){}
+  const nouveaux = V.filter(x => nowISO() > x.echeance && !fait[x.cle]);
+  if (nouveaux.length){ notifierSysteme(`${nouveaux.length} validation(s) en retard : ${nouveaux.slice(0,2).map(x=>x.titre).join(", ")}`); nouveaux.forEach(x => fait[x.cle] = 1); try { localStorage.setItem(jour, JSON.stringify(fait)); } catch(e){} }
+}
+
+
+/* =====================================================================
+   v39 · CARROUSEL D'ACCUEIL (diapositives colorées, défilement automatique, balayage au doigt)
+   ===================================================================== */
+function diapos(){
+  const D = [], V = (()=>{ try { return aValider(); } catch(e){ return []; } })(), R = (()=>{ try { return aRendre(); } catch(e){ return []; } })();
+  const retV = V.filter(x=>nowISO() > x.echeance).length;
+  D.push({c:"violet", k:"À traiter", n:V.length + R.length, t: V.length ? `${V.length} élément(s) attendent votre décision` : R.length ? `${R.length} rapport(s) à rendre` : "Rien ne vous attend",
+    s: retV ? `${retV} en retard : à traiter en priorité` : V.length ? `Le plus proche : ${rebours(V[0].echeance)}` : `Validation sous ${DELAIS().validation} h, remise sous ${DELAIS().remise} h`, h:"#atraiter", b:"Ouvrir"});
+  if (aRole("tuteur") && !presidence()){ const M = mesMissions(), act = M.filter(m=>["En cours","Rapport attendu","Rapport en retard","À venir"].includes(etatMission(m)[0]));
+    D.push({c:"vert", k:"Mes missions", n:act.length, t: act.length ? act[0].titre : "Aucune mission en cours", s: act.length ? `${etatMission(act[0])[0]} · rapport avant le ${hFR(echeanceMission(act[0]))}` : "Vous serez prévenu dès qu'une mission vous sera confiée", h:"#t-hebdo", b:"Voir"}); }
+  if (peutMissions() || aRole("accompagnement","secretaire")){ const E = etatSuivi();
+    D.push({c:"vert", k:"Missions des tuteurs", n:S.missions.filter(m=>etatMission(m)[0]==="En cours").length, t:`${E.soumis} rapport(s) soumis sur ${E.attendus} attendus (30 j)`, s: E.retard ? `${E.retard} rapport(s) en retard` : "Aucun rapport en retard", h:"#suivi", b:"Suivi"}); }
+  const pr = (S.programme||[]).filter(e => String(e.date||e.debut||"").slice(0,10) >= today() && e.statut!=="Annulée").sort((a,b)=>String(a.date||a.debut).localeCompare(String(b.date||b.debut)))[0];
+  if (pr) D.push({c:"glace", k:"Prochaine activité", n:dLong(String(pr.date||pr.debut).slice(0,10)), t:pr.titre||"Activité", s:pr.lieu || pr.heure || "Au programme de la CVPB", h:"#programme", b:"Programme"});
+  if (can("fin.voir") && S.C?.caisse){ const K = S.C.caisse; D.push({c:"or", k:"Finances", n:`${F(K.dispo ?? K.solde ?? 0)} F`, t:"Disponible en caisse (après engagements)", s:"Encaissements, dépôts et dépenses à jour", h:"#caisse", b:"Caisse"}); }
+  const cons = (S.consignes||[]).filter(k=>k.statut==="Envoyée" && (k.dest===S.email || lectureTotale())).length;
+  if (cons) D.push({c:"rose", k:"Consignes", n:cons, t:"Consigne(s) de la Présidence à lire", s:"Accusez réception et indiquez la suite donnée", h:"#consignes", b:"Lire"});
+  return D;
+}
+function carrouselAccueil(){
+  let D; try { D = diapos(); } catch(e){ console.error(e); return ""; }
+  if (!D.length) return "";
+  return `<section class="carrou" aria-roledescription="carrousel" aria-label="En un coup d'œil">
+    <div class="carrou-piste" id="carPiste" tabindex="0">${D.map((d,i)=>`<a class="diapo d-${d.c}" href="${d.h}" role="group" aria-roledescription="diapositive" aria-label="${i+1} sur ${D.length} : ${esc(d.k)}">
+      <span class="diapo-k">${esc(d.k)}</span><b class="diapo-n">${esc(String(d.n))}</b><span class="diapo-t">${esc(d.t)}</span><span class="diapo-s">${esc(d.s)}</span><span class="diapo-b">${esc(d.b)} →</span><i class="diapo-o" aria-hidden="true"></i></a>`).join("")}</div>
+    ${D.length>1?`<div class="carrou-nav"><button type="button" class="carrou-fl" data-car="-1" aria-label="Précédent">‹</button><div class="carrou-pts">${D.map((d,i)=>`<button type="button" data-cari="${i}" aria-label="Diapositive ${i+1}" ${i?"":'aria-current="true"'}></button>`).join("")}</div><button type="button" class="carrou-fl" data-car="1" aria-label="Suivant">›</button></div>`:""}
+  </section>`;
+}
+function animerCarrousel(){
+  const p = $("#carPiste"); if (!p) return;
+  const n = p.children.length, pts = [...document.querySelectorAll("[data-cari]")];
+  const idx = () => Math.round(p.scrollLeft / Math.max(1, p.children[0].getBoundingClientRect().width + 14));
+  const aller = i => { const c = p.children[(i + n) % n]; p.scrollTo({left: c.offsetLeft - p.offsetLeft, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); };
+  const maj = () => { const i = idx(); pts.forEach((b,k) => k===i ? b.setAttribute("aria-current","true") : b.removeAttribute("aria-current")); };
+  p.addEventListener("scroll", () => requestAnimationFrame(maj), {passive:true});
+  document.querySelectorAll("[data-car]").forEach(b => b.onclick = () => aller(idx() + Number(b.dataset.car)));
+  pts.forEach((b,i) => b.onclick = () => aller(i));
+  clearInterval(S.carTimer);
+  if (n > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    let pause = false; ["mouseenter","focusin","touchstart"].forEach(e => p.addEventListener(e, () => pause = true, {passive:true})); ["mouseleave","focusout"].forEach(e => p.addEventListener(e, () => pause = false));
+    S.carTimer = setInterval(() => { if (!document.body.contains(p)) return clearInterval(S.carTimer); if (!pause && !document.hidden) aller(idx() + 1); }, 6500);
+  }
+}
+/* Bouton d'actions rapides flottant aussi sur ordinateur (le téléphone a déjà le sien dans la barre du bas) */
+function fabBureau(){
+  if (!S.uid || !compte() || document.getElementById("dFab")) return;
+  const b = document.createElement("button"); b.id = "dFab"; b.type = "button"; b.className = "dfab"; b.setAttribute("aria-label","Actions rapides"); b.innerHTML = `${ICO.nouveau}<span>Actions rapides</span>`;
+  b.onclick = () => actionsRapides(); document.body.appendChild(b);
+}
+
+/* ---------- Rapport de mission : saisie par le tuteur ---------- */
 function mesEtudiantsTuteur(){
   const aff = affDe(S.email);
   if (aff.length) return aff.map(etuBy).filter(Boolean);
@@ -3352,55 +3659,45 @@ function semainesSaisissables(){
   const cur = lundiDe(today()), L = [cur, addJ(cur,-7), addJ(cur,-14), addJ(cur,-21)];
   return L.filter(s => s >= lundiDe(TUT().debut) || rhDe(S.email, s));
 }
-function formHebdoHTML(r){
-  const c = compte(), L = mesEtudiantsTuteur(), sel = new Set(r?.etudiants || L.map(s=>s.matricule));
+function formHebdoHTML(r, m){
+  const c = compte(), L = (m?.etudiants?.length ? m.etudiants.map(etuBy).filter(Boolean) : mesEtudiantsTuteur()), sel = new Set(r?.etudiants || L.map(s=>s.matricule));
   const acc = Object.fromEntries((r?.accompagnement||[]).map(x=>[x.matricule, x.motif]));
-  const sems = semainesSaisissables(); const sem = r?.semaine || sems.find(s=>!rhDe(S.email,s) || ["Brouillon","Retourné"].includes(rhDe(S.email,s).statut)) || sems[0];
-  const req = '<span class="req" aria-hidden="true"> *</span>';
-  return `<div class="spread"><h2>Rapport hebdomadaire de tutorat</h2><a class="btn ghost" href="#t-rapports">Annuler</a></div>
+  const ech = m ? echeanceMission(m) : null;
+  return `${enteteForm("Rapport de mission", m ? m.titre : "Rapport", m ? `${dFR(m.debut)} → ${dFR(m.fin)} · à rendre avant le ${hFR(ech)} (${rebours(ech)})` : "", "rapport", true)}
   ${r?.statut==="Retourné"?`<div class="banner"><b>Retourné pour correction</b> par ${esc(r.validation?.par||"")} : ${esc(r.validation?.obs||"")}</div>`:""}
-  <p class="small muted">Un rapport par semaine, obligatoire. Échéance : ${TUT().delai} jour(s) après la fin de la semaine. Un rapport validé ne se modifie plus.</p>
-  <form id="hf" class="form" novalidate>
-   <fieldset><legend>1-2. Tuteur et semaine</legend>
-    <dl class="dl"><dt>Tuteur</dt><dd>${esc(c.nom)} · ${esc(codeSp(c.specialite)||"")} ${esc(c.niveau||"")}</dd></dl>
-    <label class="f" for="h_s">Semaine concernée${req}<select id="h_s" ${r?"disabled":""}>${opts(sems.map(s=>[s, semLib(s) + (rhDe(S.email,s)?` · ${rhDe(S.email,s).statut}`:"")]), sem)}</select></label>
-   </fieldset>
-   <fieldset><legend>3. Étudiants suivis${req}</legend>
-    ${L.length?`<div class="checks">${L.map(s=>`<label><input type="checkbox" name="h_e" value="${esc(s.matricule)}" ${sel.has(s.matricule)?"checked":""}> ${esc(s.nom)} <span class="small muted num">${esc(s.matricule)}</span></label>`).join("")}</div>`:`<div class="empty">Aucun étudiant affecté. Le Responsable des Tuteurs doit vous affecter vos étudiants.</div>`}
-   </fieldset>
-   <fieldset><legend>4-5. Séances</legend>
-    <label class="f" for="h_n">Nombre de séances réalisées${req}<input type="number" id="h_n" min="0" max="14" value="${esc(r?.nbSeances ?? "")}"></label>
-    <label class="f" for="h_d">Dates des séances<input type="text" id="h_d" placeholder="Ex. : 17/11, 19/11" value="${esc((r?.datesSeances||[]).join(", "))}"><span class="hint">Séparez les dates par une virgule.</span></label>
-   </fieldset>
-   <fieldset><legend>6-7. Contenu</legend>
-    <label class="f" for="h_m">Matières et thèmes abordés${req}<textarea id="h_m" maxlength="1500">${esc(r?.matieres||"")}</textarea></label>
-    <div class="checks"><b class="small">Activités réalisées${req}</b>${TYPES_ACT.map(t=>`<label><input type="checkbox" name="h_t" value="${esc(t)}" ${(r?.types||[]).includes(t)?"checked":""}> ${esc(t)}</label>`).join("")}</div>
-    <label class="f" for="h_a">Détail des activités<textarea id="h_a" maxlength="2000">${esc(r?.activites||"")}</textarea></label>
-   </fieldset>
-   <fieldset><legend>8. Présences et absences</legend>
-    <p class="hint">Pour chaque étudiant suivi : nombre de séances auxquelles il a assisté.</p>
-    <div class="plist" id="h_pr">${L.map(s=>`<div class="prow"><span>${esc(s.nom)}</span><input type="number" min="0" max="14" data-pr="${esc(s.matricule)}" value="${esc(r?.presences?.[s.matricule] ?? "")}" style="width:80px" aria-label="Présences de ${esc(s.nom)}"></div>`).join("")}</div>
-   </fieldset>
-   <fieldset><legend>9-10. Bilan</legend>
-    <label class="f" for="h_df">Difficultés rencontrées<textarea id="h_df" maxlength="1500" placeholder="Laisser vide si aucune">${esc(r?.difficultes||"")}</textarea></label>
-    <label class="f" for="h_pg">Progression constatée${req}<textarea id="h_pg" maxlength="1500">${esc(r?.progression||"")}</textarea></label>
-   </fieldset>
-   <fieldset><legend>11. Étudiants nécessitant un accompagnement particulier</legend>
-    <div class="plist">${L.map(s=>`<div class="crit"><label><input type="checkbox" name="h_acc" value="${esc(s.matricule)}" ${acc[s.matricule]!=null?"checked":""}> ${esc(s.nom)}</label><input type="text" data-motif="${esc(s.matricule)}" placeholder="Motif (difficulté observée)" value="${esc(acc[s.matricule]||"")}" maxlength="200"></div>`).join("")}</div>
-   </fieldset>
-   <fieldset><legend>12-13. Recommandations et justificatifs</legend>
+  <form id="hf" class="form fpro" novalidate>
+   <div class="fprog" aria-hidden="true"><span style="--p:0%"></span></div>
+   ${section(1, "Mission et étudiants", "Rappel de la mission confiée et étudiants effectivement suivis", `
+    <dl class="dl"><dt>Tuteur</dt><dd>${esc(c.nom)} · ${esc(codeSp(c.specialite)||"")} ${esc(c.niveau||"")}</dd>${m?`<dt>Objectif</dt><dd>${esc(m.objectif)}</dd>`:""}</dl>
+    <p class="flabel">Étudiants suivis${REQ}</p>
+    ${L.length?`<div class="checks cols2">${L.map(s=>`<label><input type="checkbox" name="h_e" value="${esc(s.matricule)}" ${sel.has(s.matricule)?"checked":""}> ${esc(s.nom)} <span class="small muted num">${esc(s.matricule)}</span></label>`).join("")}</div>`:`<div class="empty">Aucun étudiant dans cette mission.</div>`}`)}
+   ${section(2, "Séances réalisées", "Combien, et quand", `
+    <div class="g2"><label class="f" for="h_n">Nombre de séances${REQ}<input type="number" id="h_n" min="0" max="30" value="${esc(r?.nbSeances ?? "")}"></label>
+    <label class="f" for="h_d">Dates des séances<input type="text" id="h_d" placeholder="Ex. : 17/11, 19/11" value="${esc((r?.datesSeances||[]).join(", "))}"><span class="hint">Séparées par une virgule.</span></label></div>`)}
+   ${section(3, "Contenu", "Ce qui a été travaillé", `
+    <label class="f" for="h_m">Matières et thèmes abordés${REQ}<textarea id="h_m" maxlength="1500">${esc(r?.matieres||"")}</textarea></label>
+    <p class="flabel">Activités réalisées${REQ}</p><div class="chips">${TYPES_ACT.map(t=>`<label class="chip"><input type="checkbox" name="h_t" value="${esc(t)}" ${(r?.types||[]).includes(t)?"checked":""}><span>${esc(t)}</span></label>`).join("")}</div>
+    <label class="f" for="h_a">Détail des activités<textarea id="h_a" maxlength="2000">${esc(r?.activites||"")}</textarea></label>`)}
+   ${section(4, "Présences", "Nombre de séances suivies par chaque étudiant", `
+    <div class="plist" id="h_pr">${L.map(s=>`<div class="prow"><span>${esc(s.nom)}</span><input type="number" min="0" max="30" data-pr="${esc(s.matricule)}" value="${esc(r?.presences?.[s.matricule] ?? "")}" style="width:84px" aria-label="Présences de ${esc(s.nom)}"></div>`).join("")}</div>`)}
+   ${section(5, "Bilan", "Résultat de la mission", `
+    <label class="f" for="h_pg">Progression constatée${REQ}<textarea id="h_pg" maxlength="1500" placeholder="L'objectif de la mission est-il atteint ? Qu'ont acquis les étudiants ?">${esc(r?.progression||"")}</textarea></label>
+    <label class="f" for="h_df">Difficultés rencontrées<textarea id="h_df" maxlength="1500" placeholder="Laisser vide si aucune">${esc(r?.difficultes||"")}</textarea></label>`)}
+   ${section(6, "Accompagnement particulier", "Étudiants à signaler au Responsable Suivi et Accompagnement", `
+    <div class="plist">${L.map(s=>`<div class="crit"><label><input type="checkbox" name="h_acc" value="${esc(s.matricule)}" ${acc[s.matricule]!=null?"checked":""}> ${esc(s.nom)}</label><input type="text" data-motif="${esc(s.matricule)}" placeholder="Motif (difficulté observée)" value="${esc(acc[s.matricule]||"")}" maxlength="200"></div>`).join("")}</div>`)}
+   ${section(7, "Recommandations et justificatifs", "Suites proposées et preuves", `
     <label class="f" for="h_r">Recommandations<textarea id="h_r" maxlength="1500">${esc(r?.recommandations||"")}</textarea></label>
-    <label class="f" for="h_j">Justificatifs éventuels<input type="text" id="h_j" maxlength="300" placeholder="Lien Google Drive, capture partagée…" value="${esc(r?.justificatifs||"")}"></label>
-   </fieldset>
-   <div class="row"><button type="submit" class="btn vert">Soumettre le rapport</button><button type="button" class="btn" id="h_br">Enregistrer le brouillon</button></div>
+    <label class="f" for="h_j">Justificatifs<input type="text" id="h_j" maxlength="300" placeholder="Lien Google Drive, capture partagée…" value="${esc(r?.justificatifs||"")}"></label>`)}
+   <div class="factions"><button type="submit" class="btn vert">Soumettre le rapport</button><button type="button" class="btn" id="h_br">Enregistrer le brouillon</button><a class="btn ghost" href="#t-hebdo" id="h_x">Retour à mes missions</a></div>
   </form>`;
 }
-function bindFormHebdo(r0){
+
+function bindFormHebdo(r0, m){
   const lire = () => {
     const f = $("#hf"), etudiants = [...f.querySelectorAll('input[name="h_e"]:checked')].map(i=>i.value);
     const presences = {}; f.querySelectorAll("[data-pr]").forEach(i => { if (i.value!=="" && etudiants.includes(i.dataset.pr)) presences[i.dataset.pr] = Number(i.value); });
     const accompagnement = [...f.querySelectorAll('input[name="h_acc"]:checked')].map(i=>({matricule:i.value, nom:nomEtu(i.value), motif:(f.querySelector(`[data-motif="${i.value}"]`)?.value||"").trim()}));
-    return {semaine: r0?.semaine || $("#h_s").value, etudiants, nbSeances: $("#h_n").value==="" ? "" : Number($("#h_n").value), datesSeances: $("#h_d").value.split(",").map(x=>x.trim()).filter(Boolean),
+    return {semaine: r0?.semaine || lundiDe(m.fin), missionId: m.id, missionTitre: m.titre, etudiants, nbSeances: $("#h_n").value==="" ? "" : Number($("#h_n").value), datesSeances: $("#h_d").value.split(",").map(x=>x.trim()).filter(Boolean),
       matieres:$("#h_m").value.trim(), types:[...f.querySelectorAll('input[name="h_t"]:checked')].map(i=>i.value), activites:$("#h_a").value.trim(), presences,
       difficultes:$("#h_df").value.trim(), progression:$("#h_pg").value.trim(), accompagnement, recommandations:$("#h_r").value.trim(), justificatifs:$("#h_j").value.trim()};
   };
@@ -3413,7 +3710,7 @@ function bindFormHebdo(r0){
       if (Object.values(d.presences).some(v=>v>d.nbSeances)) return toast("Une présence dépasse le nombre de séances de la semaine.");
       if (manque.length) return toast("À compléter : " + manque.join(", "));
     }
-    const c = compte(), id = rhId(S.email, d.semaine), ex = rhDe(S.email, d.semaine);
+    const c = compte(), id = r0?.id || rmId(S.email, m.id), ex = r0 || rapportMission(m);
     if (ex && !["Brouillon","Retourné"].includes(ex.statut)) return toast(`Le rapport de cette semaine est déjà ${ex.statut.toLowerCase()} : il ne peut plus être modifié.`);
     const statut = soumettre ? "Soumis" : "Brouillon";
     const data = {...d, tuteurEmail:S.email, tuteurUid:S.uid, tuteurNom:c.nom, specialite:c.specialite||"", niveau:c.niveau||"", statut, majLe:nowISO(),
@@ -3421,18 +3718,21 @@ function bindFormHebdo(r0){
       historique: ajoute(ex?.historique, trace(soumettre ? (ex?.statut==="Retourné" ? "Rapport corrigé et soumis à nouveau" : "Rapport soumis") : "Brouillon enregistré", statut))};
     if (ex?.validation) data.validation = ex.validation;
     if (await write(() => S.db.doc("rapports_hebdo/"+id).set(data), soumettre ? "Rapport soumis au Responsable des Tuteurs" : "Brouillon enregistré")){
-      if (soumettre) log("rh_soumis", `Rapport hebdomadaire de ${c.nom} soumis (${semLib(d.semaine)})${d.accompagnement.length?` · ${d.accompagnement.length} étudiant(s) à accompagner`:""}`, ["tuteurs","secretaire"]);
-      location.hash = "t-rapports";
+      if (soumettre) log("rh_soumis", `Rapport de mission de ${c.nom} à valider : « ${m.titre} »${d.accompagnement.length?` · ${d.accompagnement.length} étudiant(s) à accompagner`:""}. Validation attendue avant le ${hFR(plusH(nowISO(), DELAIS().validation))}.`, ["tuteurs","secretaire"]);
+      S.editMission = null; location.hash = "t-hebdo"; render();
     }
   };
   $("#hf").onsubmit = e => { e.preventDefault(); enreg(true); };
   $("#h_br").onclick = () => enreg(false);
-  const ns = $("#h_s"); if (ns && !r0) ns.onchange = () => { const ex = rhDe(S.email, ns.value); if (ex){ S.editRH = ex.semaine; render(); } };
+  const maj = () => { const f = $("#hf"); if (!f) return; const champs = [f.querySelector('input[name="h_e"]:checked'), $("#h_n").value!=="" , $("#h_m").value.trim(), f.querySelector('input[name="h_t"]:checked'), $("#h_pg").value.trim()];
+    const p = Math.round(champs.filter(Boolean).length / champs.length * 100); const b = f.querySelector(".fprog span"); if (b) b.style.setProperty("--p", p + "%"); };
+  $("#hf").addEventListener("input", maj); $("#hf").addEventListener("change", maj); maj();
+  $("#h_x") && ($("#h_x").onclick = () => { S.editMission = null; });
 }
 function rapportHebdoHTML(r){
   const row = (l, v) => v ? `<h4>${l}</h4><p>${esc(v)}</p>` : "";
   return `<div class="rep">
-    <dl class="dl"><dt>Tuteur</dt><dd>${esc(r.tuteurNom)} · ${esc(codeSp(r.specialite))} ${esc(r.niveau||"")}</dd><dt>Semaine</dt><dd>${esc(semLib(r.semaine))}</dd><dt>Séances</dt><dd>${esc(r.nbSeances)}${(r.datesSeances||[]).length?` (${esc(r.datesSeances.join(", "))})`:""}</dd><dt>Statut</dt><dd>${pillRH(r.statut)}</dd></dl>
+    <dl class="dl"><dt>Tuteur</dt><dd>${esc(r.tuteurNom)} · ${esc(codeSp(r.specialite))} ${esc(r.niveau||"")}</dd><dt>${r.missionId?"Mission":"Semaine"}</dt><dd>${esc(r.missionId ? r.missionTitre : semLib(r.semaine))}</dd><dt>Séances</dt><dd>${esc(r.nbSeances)}${(r.datesSeances||[]).length?` (${esc(r.datesSeances.join(", "))})`:""}</dd><dt>Statut</dt><dd>${pillRH(r.statut)}</dd></dl>
     <h4>Étudiants suivis (${(r.etudiants||[]).length})</h4>
     <div class="tablewrap"><table><thead><tr><th>Étudiant</th><th class="r">Présences</th><th class="r">Absences</th></tr></thead><tbody>${(r.etudiants||[]).map(m=>{ const p = r.presences?.[m]; return `<tr><td>${esc(nomEtu(m))}</td><td class="r">${p??"—"}</td><td class="r">${p==null||r.nbSeances===""?"—":Math.max(0, r.nbSeances - p)}</td></tr>`; }).join("")}</tbody></table></div>
     ${row("Matières et thèmes", r.matieres)}${(r.types||[]).length?`<h4>Activités</h4><p>${esc(r.types.join(" · "))}</p>`:""}${row("Détail des activités", r.activites)}
@@ -3445,11 +3745,14 @@ function rapportHebdoHTML(r){
 function ficheHebdo(id){
   const r = S.rapportsHebdo.find(x=>x.id===id); if (!r) return;
   const R = role(), pres = presidence();
-  const peutValider = (R==="tuteurs" || pres) && r.statut==="Soumis";
-  const peutExploiter = (R==="accompagnement" || pres) && r.statut==="Validé";
-  const peutControler = (R==="secretaire" || pres) && ["Validé","Exploité"].includes(r.statut);
+  /* v39 : toutes les fonctions de la personne comptent (espace unifié) */
+  const peutValider = aRole("tuteurs") && r.statut==="Soumis";
+  const peutExploiter = aRole("accompagnement") && r.statut==="Validé";
+  const peutControler = aRole("secretaire") && ["Validé","Exploité"].includes(r.statut);
   const peutModifier = r.tuteurEmail===S.email && ["Brouillon","Retourné"].includes(r.statut);
-  openSheet(`<div class="spread"><h2>Rapport hebdomadaire</h2>${pillRH(r.statut)}</div>
+  const mR = r.missionId && missionBy(r.missionId), echV = r.statut==="Soumis" ? plusH(depuisH(r,["Soumis"]), DELAIS().validation) : null;
+  openSheet(`${enteteForm(r.missionId ? "Rapport de mission" : "Rapport hebdomadaire", r.missionTitre || semLib(r.semaine), `${r.tuteurNom}${mR ? ` · ${dFR(mR.debut)} → ${dFR(mR.fin)}` : ""}`, "rapport")}
+    <div class="spread">${pillRH(r.statut)}${echV ? `<span class="small">Décision attendue ${retardTxt({echeance:echV})}</span>` : ""}</div>
     ${rapportHebdoHTML(r)}
     ${r.controle?.demande?`<div class="banner">Explication demandée par le Secrétariat général : ${esc(r.controle.obs)}</div>`:""}
     ${peutValider||peutExploiter||peutControler?`<label class="f" for="v_o">Observations<textarea id="v_o" maxlength="1000" placeholder="Obligatoires pour un retour ou une demande d'explication"></textarea></label>`:""}
@@ -3474,7 +3777,7 @@ function ficheHebdo(id){
   $("#v_exp") && ($("#v_exp").onclick = () => exploiterHebdo(r));
   $("#v_ctl") && ($("#v_ctl").onclick = () => maj({statut:"Contrôlé", controle:{...sig(), demande:false}}, "Rapport contrôlé", "Contrôle du Secrétariat général", "Contrôlé", ["tuteurs"]));
   $("#v_dem") && ($("#v_dem").onclick = () => { if (obs().length<5) return toast("Précisez l'explication demandée."); maj({controle:{...sig(), demande:true}}, "Demande d'explication envoyée", "Explication demandée par le Secrétariat général", r.statut, ["tuteurs","accompagnement"]); });
-  $("#v_mod") && ($("#v_mod").onclick = () => { S.editRH = r.semaine; closeSheet(); location.hash = "t-hebdo"; });
+  $("#v_mod") && ($("#v_mod").onclick = () => { if (!r.missionId) return toast("Ancien rapport hebdomadaire : il ne se corrige plus. Demandez une mission au Responsable des Tuteurs."); S.editMission = r.missionId; closeSheet(); location.hash = "t-hebdo"; render(); });
   $("#v_pdf").onclick = () => imprimer("Rapport hebdomadaire de tutorat", `${r.tuteurNom} · ${semLib(r.semaine)}`, rapportHebdoHTML(r).replace(/class="rep"/,"") + `<h2>Historique</h2>` + T_(["Date","Par","Fonction","Action","Observations"], (r.historique||[]).map(e=>[new Date(e.le).toLocaleString("fr-FR"), e.par, e.fonction, e.action, e.obs])) + SIG("Le Responsable des Tuteurs","Le Secrétaire général"), `CVPB_rapport_hebdo_${normNom(r.tuteurNom).replace(/ /g,"_")}_${r.semaine}`);
 }
 /* Étape 3 : exploitation par le Responsable Suivi et Accompagnement */
@@ -3552,16 +3855,17 @@ function ficheDossier(id){
 
 /* ---------- Vue « Suivi des étudiants » ---------- */
 function vSuivi(){
-  const R = role(), sub = S.sub.suivi || "rapports", E = etatSuivi(), X = etatAccomp();
-  const tabs = [["rapports","Rapports hebdomadaires"],["dossiers","Accompagnement"],["etudiants","Étudiants non suivis"], (R==="tuteurs"||presidence())&&["affectations","Affectations"], ["tuteurs","Par tuteur"]].filter(Boolean);
+  const R = role(), sub = S.sub.suivi || "missions", E = etatSuivi(), X = etatAccomp();
+  const tabs = [["missions","Missions"],["rapports","Rapports de mission"],["dossiers","Accompagnement"],["etudiants","Étudiants non suivis"], (R==="tuteurs"||presidence())&&["affectations","Affectations"], ["tuteurs","Par tuteur"]].filter(Boolean);
   let body = "";
   if (sub==="rapports"){
     const f = S.sf; let L = S.rapportsHebdo.filter(r=>r.statut!=="Brouillon").slice().sort((a,b)=>b.semaine.localeCompare(a.semaine) || a.tuteurNom.localeCompare(b.tuteurNom,"fr"));
     if (f.sem) L = L.filter(r=>r.semaine===f.sem); if (f.st) L = L.filter(r=>r.statut===f.st);
     const sems = [...new Set([...semainesDues(), ...S.rapportsHebdo.map(r=>r.semaine)])].sort().reverse();
     body = `<div class="filters"><select id="sfS" aria-label="Semaine">${opts(sems.map(s=>[s, semLib(s)]), f.sem, "Toutes les semaines")}</select><select id="sfT" aria-label="Statut">${opts(["Soumis","Retourné","Validé","Exploité","Contrôlé"], f.st, "Tous les statuts")}</select></div>
-    ${L.length?`<div class="clist">${L.map(r=>`<button class="citem ${r.statut==="Retourné"?"late":r.statut==="Contrôlé"?"done":""}" data-rh="${esc(r.id)}"><span class="t">${esc(r.tuteurNom)} ${pillRH(r.statut)}${r.controle?.demande?' <span class="pill bad">Explication demandée</span>':""}</span><span class="m"><span>${esc(semLib(r.semaine))}</span><span>· ${(r.etudiants||[]).length} étudiant(s) · ${esc(r.nbSeances)} séance(s)</span>${(r.accompagnement||[]).length?`<span class="pill warn">${r.accompagnement.length} à accompagner</span>`:""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun rapport pour ce filtre.</div>`}`;
+    ${L.length?`<div class="clist">${L.map(r=>`<button class="citem ${r.statut==="Retourné"?"late":r.statut==="Contrôlé"?"done":""}" data-rh="${esc(r.id)}"><span class="t">${esc(r.tuteurNom)} ${pillRH(r.statut)}${r.controle?.demande?' <span class="pill bad">Explication demandée</span>':""}</span><span class="m"><span>${esc(libRap(r))}</span><span>· ${(r.etudiants||[]).length} étudiant(s) · ${esc(r.nbSeances)} séance(s)</span>${(r.accompagnement||[]).length?`<span class="pill warn">${r.accompagnement.length} à accompagner</span>`:""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun rapport pour ce filtre.</div>`}`;
   }
+  if (sub==="missions") body = vMissions();
   if (sub==="dossiers"){
     const f = S.df; let L = X.D.slice().sort((a,b)=>(a.statut==="Intervention requise"?-1:0)-(b.statut==="Intervention requise"?-1:0) || String(b.creeLe).localeCompare(String(a.creeLe)));
     if (f.st==="ouverts") L = L.filter(d=>!["Résolu","Clos"].includes(d.statut)); else if (f.st==="miens") L = L.filter(d=>d.creeParEmail===S.email); else if (f.st) L = L.filter(d=>d.statut===f.st);
@@ -3571,9 +3875,9 @@ function vSuivi(){
     ${L.length?`<div class="clist">${L.map(d=>`<button class="citem ${d.statut==="Intervention requise"?"urg":["Résolu","Clos"].includes(d.statut)?"done":d.priorite==="Haute"?"late":""}" data-dos="${esc(d.id)}"><span class="t">${esc(d.nom)} ${pillDos(d.statut)}${d.priorite==="Haute"?' <span class="pill bad">Priorité haute</span>':""}</span><span class="small">${esc(d.difficulte.slice(0,140))}</span><span class="m"><span>${esc(d.domaine)}</span><span>· ${(d.actions||[]).filter(a=>a.statut==="Terminée").length}/${(d.actions||[]).length} action(s)</span><span>· ouvert le ${dFR(String(d.creeLe).slice(0,10))}</span>${d.controle?'<span class="pill ok">Contrôlé</span>':""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun suivi pour ce filtre.</div>`}`;
   }
   if (sub==="etudiants"){
-    body = E.sem ? `<p class="small muted">${esc(semLib(E.sem))} : apprenants de l'Académie absents de tout rapport hebdomadaire soumis.</p>
+    body = E.attendus ? `<p class="small muted">Apprenants de l'Académie absents de tous les rapports de mission des 30 derniers jours.</p>
       ${E.nonSuivis.length?`<div class="tablewrap"><table><thead><tr><th>Étudiant</th><th>Niveau</th><th>Tuteur affecté</th></tr></thead><tbody>${E.nonSuivis.map(s=>{ const t = S.affectations.find(a=>(a.etudiants||[]).includes(s.matricule)); return `<tr class="click" data-mat="${esc(s.matricule)}"><td>${esc(s.nom)}</td><td>${esc(s.niveau)}</td><td>${t?esc(S.comptes[t.id]?.nom||t.tuteurNom||t.id):'<span class="pill warn">Aucun</span>'}</td></tr>`; }).join("")}</tbody></table></div>`:`<div class="empty">Tous les apprenants ont été suivis cette semaine.</div>`}`
-      : `<div class="empty">Aucune semaine échue depuis le début des rapports hebdomadaires (${dFR(TUT().debut)}).</div>`;
+      : `<div class="empty">Aucune mission terminée ces 30 derniers jours.</div>`;
   }
   if (sub==="affectations"){
     const T = tuteursActifs(), affectes = new Set(S.affectations.flatMap(a=>a.etudiants||[]));
@@ -3581,16 +3885,15 @@ function vSuivi(){
       ${T.length?`<div class="plist">${T.map(t=>`<div class="prow"><span><b>${esc(t.nom)}</b><br><span class="small muted">${esc(codeSp(t.specialite)||"")} ${esc(t.niveau||"")} · ${affDe(t.em).length} étudiant(s)</span></span><button class="btn sm" data-aff="${esc(t.em)}">Affecter</button></div>`).join("")}</div>`:`<div class="empty">Aucun tuteur actif. Créez les comptes des tuteurs dans Administration.</div>`}`;
   }
   if (sub==="tuteurs"){
-    const sems = semainesDues().slice(0,6);
-    body = sems.length ? `<div class="tablewrap"><table><thead><tr><th>Tuteur</th>${sems.map(s=>`<th>${parseD(s).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</th>`).join("")}<th class="r">Étudiants</th></tr></thead><tbody>${tuteursActifs().map(t=>`<tr><td>${esc(t.nom)}</td>${sems.map(s=>{ const r = rhDe(t.em, s); return `<td>${r&&r.statut!=="Brouillon"?`<a href="#" data-rh="${esc(r.id)}">${pillRH(r.statut)}</a>`:'<span class="pill bad">Non soumis</span>'}</td>`; }).join("")}<td class="r">${affDe(t.em).length}</td></tr>`).join("")}</tbody></table></div><p class="small muted">Semaines échues, de la plus récente à la plus ancienne.</p>`
-      : `<div class="empty">Aucune semaine échue depuis le début des rapports hebdomadaires (${dFR(TUT().debut)}).</div>`;
+    const T = tuteursActifs(), st = (em, l) => S.missions.filter(m=>m.tuteurEmail===em && m.statut!=="Annulée" && l.includes(etatMission(m)[0])).length;
+    body = T.length ? `<div class="tablewrap"><table><thead><tr><th>Tuteur</th><th class="r">Missions</th><th class="r">En cours</th><th class="r">Rapports validés</th><th class="r">En retard</th><th class="r">Étudiants</th></tr></thead><tbody>${T.map(t=>{ const tot = S.missions.filter(m=>m.tuteurEmail===t.em && m.statut!=="Annulée").length, ret = st(t.em,["Rapport en retard"]);
+      return `<tr><td>${esc(t.nom)}</td><td class="r">${tot}</td><td class="r">${st(t.em,["En cours","À venir"])}</td><td class="r">${st(t.em,["Rapport validé","Rapport exploité","Rapport contrôlé"])}</td><td class="r">${ret?`<span class="pill bad">${ret}</span>`:"0"}</td><td class="r">${affDe(t.em).length}</td></tr>`; }).join("")}</tbody></table></div>`
+      : `<div class="empty">Aucun tuteur actif.</div>`;
   }
-  return `<div class="spread"><div><h2>Suivi des étudiants</h2><p class="small muted">Rapports hebdomadaires des tuteurs (obligatoires), validation par les responsables, contrôle du Secrétariat général, synthèse à la Présidence.</p></div></div>
-  <div class="kpis">${kpi(E.attendus,`rapports attendus${E.sem?` (${parseD(E.sem).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})})`:""}`)}${kpi(E.soumis,"soumis","g")}${kpi(E.valides,"validés")}${kpi(E.retard,"en retard", E.retard?"bad":"g")}</div>
-  <div class="subtabs" role="group" aria-label="Suivi">${tabs.map(([k,l])=>`<button data-sub="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>${body}
-  ${presidence()?`<details class="card"><summary>Règles des rapports hebdomadaires</summary><p class="small muted">Semaine du lundi au dimanche. Le rapport est en retard quand l'échéance (fin de semaine + délai) est dépassée.</p>
-    <div class="g2"><label class="f" for="tu_d">Première semaine concernée (lundi)<input type="date" id="tu_d" value="${esc(TUT().debut)}"></label><label class="f" for="tu_j">Délai après la fin de la semaine (jours)<input type="number" id="tu_j" min="0" max="7" value="${esc(TUT().delai)}"></label></div>
-    <div class="row"><button class="btn" id="tu_ok">Enregistrer</button></div></details>`:""}`;
+
+  return `<div class="spread"><div><h2>Suivi des étudiants</h2><p class="small muted">Missions confiées aux tuteurs, un rapport par mission (à rendre ${DELAIS().remise} h après la fin, à valider dans les ${DELAIS().validation} h), contrôle du Secrétariat général, synthèse à la Présidence.</p></div></div>
+  <div class="kpis">${kpi(E.attendus,"rapports attendus (30 j)")}${kpi(E.soumis,"soumis","g")}${kpi(E.valides,"validés")}${kpi(E.retard,"en retard", E.retard?"bad":"g")}</div>
+  <div class="subtabs" role="group" aria-label="Suivi">${tabs.map(([k,l])=>`<button data-sub="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>${body}`;
 }
 function bindSuivi(){
   const main = $("#main"), on = (s, ev, fn) => { const el = $(s); if (el) el[ev] = fn; };
@@ -3599,7 +3902,9 @@ function bindSuivi(){
   main.querySelectorAll("[data-aff]").forEach(b => b.onclick = () => formAffectation(b.dataset.aff));
   on("#sfS","onchange",e=>{ S.sf.sem=e.target.value; render(); }); on("#sfT","onchange",e=>{ S.sf.st=e.target.value; render(); });
   on("#dfS","onchange",e=>{ S.df.st=e.target.value; render(); });
-  on("#tu_ok","onclick", async () => { const d = $("#tu_d").value, j = Number($("#tu_j").value); if (!d || !(j>=0)) return toast("Vérifiez la date et le délai."); if (await write(()=>S.db.doc("parametres/general").update({tutorat:{debut:lundiDe(d), delai:j}}), "Règles enregistrées")) log("parametres", `Rapports hebdomadaires : à partir de la semaine du ${dFR(lundiDe(d))}, délai ${j} jour(s)`, ["tuteurs","secretaire","tuteur"]); });
+  on("#misNew","onclick", () => formMission());
+  on("#mfS","onchange", e => { (S.mf ||= {}).st = e.target.value; render(); });
+  main.querySelectorAll("[data-mis]").forEach(b => b.onclick = () => ficheMission(b.dataset.mis));
   on("#newDos","onclick",()=>formDossier(role()==="accompagnement"||presidence() ? {} : {priorite:"Haute"}));
 }
 function formAffectation(em){
@@ -3816,7 +4121,7 @@ function formRapportResp(ex){
 }
 function ficheRapportResp(id){
   const r = S.rapportsResp.find(x=>x.id===id); if (!r) return;
-  const sg = role()==="secretaire" || presidence(), auteur = r.auteurEmail===S.email;
+  const sg = aRole("secretaire"), auteur = r.auteurEmail===S.email;
   const corps = `<dl class="dl"><dt>Auteur</dt><dd>${esc(r.auteurNom)} · ${esc(fonctionDe(r.fonction))}</dd><dt>Période</dt><dd>${esc(r.periode)}</dd></dl><div class="quote">${esc(r.contenu)}</div>${Object.keys(r.chiffres||{}).length?`<div class="plist">${Object.entries(r.chiffres).map(([k,v])=>`<div class="prow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`:""}`;
   openSheet(`<div class="spread"><h2>${esc(r.titre)}</h2><span class="pill">${esc(r.statut)}</span></div>${corps}
     ${r.examen?.obs?`<div class="banner">Secrétariat général : ${esc(r.examen.obs)}</div>`:""}
@@ -3890,14 +4195,14 @@ function vDashAccomp(){
 function blocSuiviDirection(){
   const E = etatSuivi(), X = etatAccomp(), syn = S.syntheses.filter(s=>s.statut==="Transmise").sort((a,b)=>b.semaine.localeCompare(a.semaine))[0];
   const actions = S.dossiers.flatMap(d=>(d.actions||[]).filter(a=>a.statut!=="Terminée").map(a=>({...a, nom:d.nom})));
-  const suivis = new Set([...S.rapportsHebdo.filter(r=>r.semaine===E.sem && r.statut!=="Brouillon").flatMap(r=>r.etudiants||[]), ...X.ouverts.map(d=>d.matricule)]);
+  const suivis = new Set([...E.lignes.map(l=>l.r).filter(Boolean).filter(r=>r.statut!=="Brouillon").flatMap(r=>r.etudiants||[]), ...X.ouverts.map(d=>d.matricule)]);
   const parDomaine = {}; X.ouverts.forEach(d => { (parDomaine[d.domaine] ||= new Set()).add(d.matricule); });
   const sem7 = addJ(today(), -7), seaS = S.seances.filter(x=>x.date>=sem7), resolus = X.D.filter(d=>["Résolu","Clos"].includes(d.statut)).length;
   const consEnCours = S.consignes.filter(c=>!["Faite","Annulée"].includes(c.statut));
-  const difficultes = S.rapportsHebdo.filter(r=>r.semaine===E.sem && (r.difficultes||"").trim().length>2);
+  const difficultes = E.lignes.map(l=>l.r).filter(Boolean).filter(r=>(r.difficultes||"").trim().length>2);
   const recos = [
     ...(syn?.recommandations ? [{de:"Secrétariat général", t:syn.recommandations}] : []),
-    ...S.rapportsHebdo.filter(r=>r.semaine===E.sem && r.recommandations).map(r=>({de:r.tuteurNom, t:r.recommandations})),
+    ...E.lignes.map(l=>l.r).filter(Boolean).filter(r=>r.recommandations).map(r=>({de:r.tuteurNom, t:r.recommandations})),
     ...S.rapportsResp.filter(r=>r.statut!=="Complément demandé").sort((a,b)=>String(b.creeLe).localeCompare(String(a.creeLe))).slice(0,2).map(r=>({de:`${r.auteurNom} (${fonctionDe(r.fonction)})`, t:r.contenu}))
   ].slice(0,5);
   return `<h3>Suivi des étudiants${E.sem?` · ${esc(semLib(E.sem))}`:""}</h3>
@@ -3932,10 +4237,10 @@ function rechercheGlobale(){
 /* ---------- Espace tuteur : rapports hebdomadaires ---------- */
 function vTuteurHebdoListe(){
   const L = S.rapportsHebdo.filter(r=>r.tuteurEmail===S.email).sort((a,b)=>b.semaine.localeCompare(a.semaine));
-  const dues = semainesDues().slice(0,8), manquants = dues.filter(s=>!L.some(r=>r.semaine===s && r.statut!=="Brouillon"));
-  return `<div class="spread"><h2>Mes rapports hebdomadaires</h2><a class="btn vert" href="#t-hebdo" id="tH">${ICO.nouveau} Rapport de la semaine</a></div>
-  ${manquants.length?`<div class="banner"><b>${manquants.length} rapport(s) en retard :</b> ${manquants.map(s=>esc(semLib(s))).join(" · ")}</div>`:""}
-  ${L.length?`<div class="clist">${L.map(r=>`<button class="citem ${r.statut==="Retourné"?"late":["Validé","Exploité","Contrôlé"].includes(r.statut)?"done":""}" data-rh="${esc(r.id)}"><span class="t">${esc(semLib(r.semaine))} ${pillRH(r.statut)}</span><span class="m"><span>${(r.etudiants||[]).length} étudiant(s) · ${esc(r.nbSeances)} séance(s)</span>${r.statut==="Retourné"?`<span>· ${esc(r.validation?.obs||"")}</span>`:""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun rapport hebdomadaire pour l'instant.</div>`}
+  const manquants = mesMissions().filter(m => etatMission(m)[0]==="Rapport en retard");
+  return `<div class="spread"><h2>Mes rapports</h2><a class="btn vert" href="#t-hebdo" id="tH">${ICO.nouveau} Mes missions</a></div>
+  ${manquants.length?`<div class="banner"><b>${manquants.length} rapport(s) de mission en retard :</b> ${manquants.map(m=>esc(m.titre)).join(" · ")}</div>`:""}
+  ${L.length?`<div class="clist">${L.map(r=>`<button class="citem ${r.statut==="Retourné"?"late":["Validé","Exploité","Contrôlé"].includes(r.statut)?"done":""}" data-rh="${esc(r.id)}"><span class="t">${esc(libRap(r))} ${pillRH(r.statut)}</span><span class="m"><span>${(r.etudiants||[]).length} étudiant(s) · ${esc(r.nbSeances)} séance(s)</span>${r.statut==="Retourné"?`<span>· ${esc(r.validation?.obs||"")}</span>`:""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun rapport hebdomadaire pour l'instant.</div>`}
   ${mesRapports().length?`<details class="card"><summary>Anciens rapports de séance (${mesRapports().length})</summary><div class="plist">${mesRapports().map(r=>`<div class="prow"><span class="small">${dFR(jourRap(r))} · ${esc(r.theme)}</span>${statutPill(r)}</div>`).join("")}</div></details>`:""}`;
 }
 function vTuteurEtudiants(){
@@ -3946,16 +4251,12 @@ function vTuteurEtudiants(){
 
 
 function vTuteurAccueil(){
-  const c = compte(), mes = S.rapportsHebdo.filter(r=>r.tuteurEmail===S.email), cur = lundiDe(today()), due = derniereSemaineDue();
-  const rCur = rhDe(S.email, cur), rDue = due && rhDe(S.email, due);
-  const etat = (r, s) => r ? pillRH(r.statut) : (s && echeanceSem(s) < today() ? '<span class="pill bad">Non soumis · en retard</span>' : '<span class="pill warn">À rédiger</span>');
-  return `${heroAccueil(`Tuteur · ${codeSp(c.specialite)||""} ${c.niveau||""} · ${mesEtudiantsTuteur().length} étudiant(s)`)}${anneaux()}<div class="row"><a class="btn vert" href="#t-hebdo">${ICO.nouveau} Rapport de la semaine</a></div>
+  const c = compte(), mes = S.rapportsHebdo.filter(r=>r.tuteurEmail===S.email), M = mesMissions();
+  const actives = M.filter(m => !["Rapport validé","Rapport exploité","Rapport contrôlé"].includes(etatMission(m)[0]));
+  return `${heroAccueil(`Tuteur · ${codeSp(c.specialite)||""} ${c.niveau||""} · ${mesEtudiantsTuteur().length} étudiant(s)`)}${carrouselAccueil()}${anneaux()}<div class="row"><a class="btn vert" href="#t-hebdo">${ICO.nouveau} Mes missions</a></div>
   ${blocConsignes()}
-  <div class="card"><h3>Mes rapports hebdomadaires (obligatoires)</h3><div class="plist">
-    ${due && due!==cur?`<div class="prow"><span>${esc(semLib(due))}<br><span class="small muted">échéance ${dFR(echeanceSem(due))}</span></span>${rDue&&rDue.statut!=="Brouillon"?`<button class="btn sm ghost" data-rh="${esc(rDue.id)}">${pillRH(rDue.statut)}</button>`:etat(rDue&&rDue.statut!=="Brouillon"?rDue:null, due)}</div>`:""}
-    <div class="prow"><span>${esc(semLib(cur))}<br><span class="small muted">échéance ${dFR(echeanceSem(cur))}</span></span>${rCur?`<button class="btn sm ghost" data-rh="${esc(rCur.id)}">${pillRH(rCur.statut)}</button>`:etat(null, cur)}</div>
-  </div></div>
-  <div class="kpis">${kpi(mes.filter(r=>r.statut!=="Brouillon").length,"rapports soumis")}${kpi(mes.filter(r=>["Validé","Exploité","Contrôlé"].includes(r.statut)).length,"validés","g")}${kpi(mes.filter(r=>r.statut==="Retourné").length,"à corriger", mes.some(r=>r.statut==="Retourné")?"bad":"g")}${kpi(semainesDues().filter(s=>!mes.some(r=>r.semaine===s && r.statut!=="Brouillon")).length,"semaines en retard", "warn")}</div>
+  <div class="card"><h3>Mes missions en cours</h3>${actives.length ? `<div class="clist">${actives.slice(0,6).map(m => ligneMission(m)).join("")}</div>` : `<div class="empty">Aucune mission en cours. Vous ne rendez un rapport que lorsqu'une mission vous est confiée.</div>`}</div>
+  <div class="kpis">${kpi(M.length,"missions reçues")}${kpi(mes.filter(r=>r.statut!=="Brouillon").length,"rapports soumis")}${kpi(mes.filter(r=>["Validé","Exploité","Contrôlé"].includes(r.statut)).length,"validés","g")}${kpi(M.filter(m=>etatMission(m)[0]==="Rapport en retard").length,"en retard", M.some(m=>etatMission(m)[0]==="Rapport en retard")?"bad":"g")}</div>
   <div class="card"><h3>Mes alertes</h3>${alertesHTML(mesAlertes(),5)}</div>`;
 }
 /* Abonnements du formateur : séances et notes de ses seules formations */
@@ -4041,7 +4342,9 @@ function actionsRapides(){
     can("depot.declarer") && ["Déclarer un dépôt", ICO.depots, () => formDepot()],
     can("op.saisir") && ["Entrée ou sortie de caisse", ICO.caisse, () => formOp()],
     can("peda.saisir") && ["Pointer une séance", ICO.pedagogie, () => formSeance()],
-    r==="formation" && ["Nouvelle formation", ICO.catalogue, () => formFormation()],
+    aRole("formation") && !presidence() && ["Nouvelle formation", ICO.catalogue, () => formFormation()],
+    peutMissions() && ["Confier une mission", ICO.suivi, () => formMission()],
+    ["À traiter", ICO.atraiter, go("atraiter")],
     presidence() && ["Donner une consigne", ICO.consignes, () => formConsigne()],
     estDelegue() && !presidence() && ["Demande de cours", ICO.delegues, () => formDemandeCours("demande")],
     estDelegue() && !presidence() && ["Déposer un cours à expliquer", ICO.catalogue, () => formDemandeCours("cours")],
@@ -4050,11 +4353,10 @@ function actionsRapides(){
     jeSuisEquipe() && ["Mon rapport de la semaine", ICO.equipe, () => { S.sub.equipe = "rapport"; location.hash = "equipe"; }],
     peutCreerTache() && ["Attribuer une tâche", ICO.taches, () => formTache()],
     peutConvoquer() && ["Programmer une réunion", ICO.reunions, () => formReunion()],
-    r==="tuteur" && ["Rapport de la semaine", ICO.hebdo, go("t-hebdo")],
-    r==="tuteurs" && ["Rapports à valider", ICO.suivi, go("suivi")],
-    ["accompagnement","tuteurs","formation"].includes(r) && ["Ouvrir un suivi", ICO.suivi, () => formDossier(r==="accompagnement" ? {} : {priorite:"Haute"})],
-    r==="secretaire" && ["Préparer la synthèse", ICO.synthese, () => formSynthese()],
-    ["formation","tuteurs","accompagnement"].includes(r) && ["Transmettre un rapport", ICO.synthese, () => formRapportResp()],
+    aRole("tuteur") && !presidence() && ["Mes missions", ICO.hebdo, go("t-hebdo")],
+    aRole("accompagnement","tuteurs","formation") && ["Ouvrir un suivi", ICO.suivi, () => formDossier(aRole("accompagnement") ? {} : {priorite:"Haute"})],
+    aRole("secretaire") && !presidence() && ["Préparer la synthèse", ICO.synthese, () => formSynthese()],
+    aRole("formation","tuteurs","accompagnement") && !presidence() && ["Transmettre un rapport", ICO.synthese, () => formRapportResp()],
     domainesMsg().length && !LECTURE_TOTALE.includes(r) && ["Message WhatsApp", ICO.messages, () => formMessage("")],
     ["Rechercher", `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`, () => rechercheGlobale()]
   ].filter(Boolean);
@@ -4064,6 +4366,9 @@ function actionsRapides(){
 }
 /* Après chaque rendu : animations à l'arrivée sur une page seulement (pas à chaque mise à jour en direct) */
 function finRendu(){
+  try { lierLibelles($("#main")); } catch(e){}
+  try { animerCarrousel(); fabBureau(); } catch(e){ console.error(e); }
+  try { veilleEcheances(); } catch(e){ console.error(e); }
   try { if (S.uid && S.loaded?.params && S.C) routineEcheances(); } catch(e){ console.error(e); }
   try { majApercu(); } catch(e){ console.error(e); }
   const sp = $("#splash"); if (sp && S.authPret && !sp.classList.contains("out") && (!S.uid || S.loaded.params || S.loaded.moi && !compte())){ setTimeout(()=>{ sp.classList.add("out"); setTimeout(()=>sp.remove(), 700); }, Math.max(0, (window.__splashMin||0) - Date.now())); }
@@ -5505,7 +5810,7 @@ function blocPedaEtu(mat){
 }
 
 function abonnerProgramme(){
-  const r = role(), db = S.db, has = (...l) => r==="president" || LECTURE_TOTALE.includes(r) || inclut(l, r);
+  const r = role(), db = S.db, tous = presidence() ? ["president"] : rolesDe(S.moi), has = (...l) => r==="president" || tous.some(x=>LECTURE_TOTALE.includes(x) || inclut(l, x));
   sub("programme","programme", s => { S.programme = rows(s); });
   if (has("tuteurs","accompagnement","secretaire","formation")) sub("pointages_tutorat","pointagesTut", s => { S.pointagesTut = rows(s); });
   else if (tousMesRoles().includes("tuteur")) sub("pointages_tutorat","pointagesTut", s => { S.pointagesTut = rows(s); }, db.collection("pointages_tutorat").where("tuteurs","array-contains",S.email));
@@ -5525,7 +5830,8 @@ const rows = snap => snap.docs.map(d=>({id:d.id, ...d.data()}));
 function abonner(){
   if (S.abonne) return; S.abonne = true;
   S.evalP = moisCourant(); S.rp.mois = moisCourant(); S.rp.a = moisCourant()+"-01"; S.rp.b = today();
-  const r = role(), db = S.db, has = (...l) => r==="president" || LECTURE_TOTALE.includes(r) || inclut(l, r);
+  /* v39 : toutes les fonctions de la personne (rôle principal + rôles supplémentaires), pas seulement le rôle affiché */
+  const r = role(), db = S.db, tous = presidence() ? ["president"] : rolesDe(S.moi), a = x => tous.includes(x), has = (...l) => r==="president" || tous.some(x=>LECTURE_TOTALE.includes(x) || inclut(l, x));
   db.doc("parametres/general").onSnapshot(d => { S.params = d.exists ? d.data() : {}; S.loaded.params = true; queueRender(); }, () => { S.params = {}; S.loaded.params = true; queueRender(); });
   /* Annuaire de l'équipe (noms, fonctions) : lisible par tous les comptes actifs pour l'organigramme, les tâches et les réunions */
   sub("users","comptes", s => { S.comptes = Object.fromEntries(s.docs.map(d=>[d.id,d.data()])); });
@@ -5536,15 +5842,15 @@ function abonner(){
   if (has("caisse","tresorerie")) sub("operations","operations", s => { S.operations = rows(s); });
   if (has("formation","secretaire","accompagnement")){ sub("seances","seances", s => { S.seances = rows(s); }); sub("notes","notes", s => { S.notes = rows(s); }); }
   /* Formateur : uniquement les formations qui lui sont attribuées, leurs séances et leurs notes */
-  if (r==="pedagogie") sub("formations","formations", s => { S.formations = rows(s); abonnerFormateur(); }, db.collection("formations").where("formateurs","array-contains",S.email));
+  if (a("pedagogie") && !has("formation","secretaire","accompagnement","tuteurs","encaissement","tresorerie","caisse")) sub("formations","formations", s => { S.formations = rows(s); abonnerFormateur(); }, db.collection("formations").where("formateurs","array-contains",S.email));
   else sub("formations","formations", s => { S.formations = rows(s); });
-  if (has("tuteurs","accompagnement","secretaire","formation")){ sub("affectations","affectations", s => { S.affectations = rows(s); }); sub("rapports_hebdo","rapportsHebdo", s => { S.rapportsHebdo = rows(s); }); sub("dossiers","dossiers", s => { S.dossiers = rows(s); }); }
-  else if (r==="tuteur"){ db.doc("affectations/"+S.email).onSnapshot(d => { S.affectations = d.exists ? [{id:d.id, ...d.data()}] : []; queueRender(); }, ()=>{}); sub("rapports_hebdo","rapportsHebdo", s => { S.rapportsHebdo = rows(s); }, db.collection("rapports_hebdo").where("tuteurEmail","==",S.email)); }
+  if (has("tuteurs","accompagnement","secretaire","formation")){ sub("affectations","affectations", s => { S.affectations = rows(s); }); sub("rapports_hebdo","rapportsHebdo", s => { S.rapportsHebdo = rows(s); }); sub("missions","missions", s => { S.missions = rows(s); }); sub("dossiers","dossiers", s => { S.dossiers = rows(s); }); }
+  else if (a("tuteur")){ db.doc("affectations/"+S.email).onSnapshot(d => { S.affectations = d.exists ? [{id:d.id, ...d.data()}] : []; queueRender(); }, ()=>{}); sub("rapports_hebdo","rapportsHebdo", s => { S.rapportsHebdo = rows(s); }, db.collection("rapports_hebdo").where("tuteurEmail","==",S.email)); sub("missions","missions", s => { S.missions = rows(s); }, db.collection("missions").where("tuteurEmail","==",S.email)); }
   if (has("secretaire")){ sub("rapports_resp","rapportsResp", s => { S.rapportsResp = rows(s); }); sub("syntheses","syntheses", s => { S.syntheses = rows(s); }); }
-  else if (["formation","tuteurs","accompagnement"].includes(r)) sub("rapports_resp","rapportsResp", s => { S.rapportsResp = rows(s); }, db.collection("rapports_resp").where("auteurEmail","==",S.email));
+  else if (["formation","tuteurs","accompagnement"].some(a)) sub("rapports_resp","rapportsResp", s => { S.rapportsResp = rows(s); }, db.collection("rapports_resp").where("auteurEmail","==",S.email));
   if (has("formation","secretaire","tuteurs")) sub("rapports_tuteurs","tut", s => { S.tut = rows(s); });
-  else if (r==="tuteur") db.doc("rapports_tuteurs/"+S.uid).onSnapshot(d => { S.tut = d.exists ? [{id:d.id, ...d.data()}] : []; queueRender(); }, ()=>{});
-  const canaux = r==="president" ? ["president"] : [r, "u_"+S.uid, "e_"+S.email];
+  else if (a("tuteur")) db.doc("rapports_tuteurs/"+S.uid).onSnapshot(d => { S.tut = d.exists ? [{id:d.id, ...d.data()}] : []; queueRender(); }, ()=>{});
+  const canaux = r==="president" ? ["president"] : [...tous, "u_"+S.uid, "e_"+S.email];
   canaux.forEach((c, i) => db.collection(`notifs/${c}/items`).orderBy("le","desc").limit(lectureTotale()?400:150).onSnapshot(s => { S.jx[i] = rows(s); fusionJournal(); queueRender(); }, ()=>{}));
   abonnerGouv(); abonnerDelegues(); abonnerEquipe(); abonnerProgramme();
   if (lectureTotale()){ sub("consignes","consignes", s => { S.consignes = rows(s); }); sub("evaluations","evaluations", s => { S.evaluations = rows(s); }); }

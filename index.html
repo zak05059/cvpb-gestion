@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Rethink+Sans:wght@600;700&display=swap" rel="stylesheet">
-<link rel="modulepreload" href="app.js?v=38">
+<link rel="modulepreload" href="app.js?v=39">
 <style>
 :root{
   /* Charte CVPB : violet du livre + vert de l'anneau, fond blanc légèrement lilas. Barre d'en-tête violette, navigation en onglets défilants, contenu en cartes. */
@@ -1170,6 +1170,143 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{border-color:var(--
 /* v36 : 5 filtres sur la liste des étudiants */
 @media (min-width:760px){.filters:has(#ftf){grid-template-columns:2fr repeat(4,1fr)}}
 
+/* =====================================================================
+   v39 · Design animé et coloré (charte v2) : aurore en fond, carrousel d'accueil,
+   menu d'actions flottant, cartes vivantes, formulaires structurés.
+   Tout mouvement s'arrête si l'appareil demande moins d'animations.
+   ===================================================================== */
+:root{--c-violet:#820B89;--c-vert:#30A346;--c-glace:#5FD6E8;--c-or:#FFB547;--c-rose:#F2618C;--ease-o:cubic-bezier(.22,1,.36,1)}
+/* Aurore : trois taches de couleur qui dérivent lentement derrière l'application */
+body:not(.hors-session)::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:none;opacity:.55;filter:blur(60px) saturate(1.15);
+  background:radial-gradient(28vmax 24vmax at 18% 22%,color-mix(in srgb,var(--c-violet) 55%,transparent),transparent 70%),
+             radial-gradient(26vmax 22vmax at 82% 18%,color-mix(in srgb,var(--c-glace) 40%,transparent),transparent 70%),
+             radial-gradient(30vmax 26vmax at 70% 85%,color-mix(in srgb,var(--c-vert) 45%,transparent),transparent 70%);
+  animation:aurore 38s ease-in-out infinite alternate}
+:root[data-theme="light"] body:not(.hors-session)::before{opacity:.22}
+@keyframes aurore{0%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}50%{transform:translate3d(3vmax,-2vmax,0) rotate(8deg) scale(1.06)}100%{transform:translate3d(-2vmax,3vmax,0) rotate(-6deg) scale(1.02)}}
+#main,.side{position:relative}
+.card,.kpi,.citem,.hero{backdrop-filter:saturate(1.1)}
+
+/* Cartes et indicateurs vivants */
+.kpi{position:relative;overflow:hidden;transition:transform .35s var(--ease-o),box-shadow .35s var(--ease-o)}
+.kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--c-violet),var(--c-glace),var(--c-vert),var(--c-or),var(--c-violet));background-size:300% 100%;animation:fil 9s linear infinite;opacity:.9}
+.kpi:hover{transform:translateY(-3px);box-shadow:0 12px 28px -14px color-mix(in srgb,var(--c-violet) 60%,transparent)}
+@keyframes fil{to{background-position:300% 0}}
+.citem{transition:transform .3s var(--ease-o),border-color .2s,box-shadow .3s var(--ease-o)}
+.citem:hover{transform:translateX(3px);border-color:color-mix(in srgb,var(--violet) 45%,var(--line))}
+.card h3{position:relative}
+.t-bad{color:var(--bad)}
+
+/* ---------- Carrousel d'accueil ---------- */
+.carrou{margin:14px 0 18px}
+.carrou-piste{display:grid;grid-auto-flow:column;grid-auto-columns:min(86%,420px);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 8px;outline-offset:4px}
+.carrou-piste::-webkit-scrollbar{display:none}
+@media (min-width:1100px){.carrou-piste{grid-auto-columns:calc((100% - 28px)/3)}}
+.diapo{scroll-snap-align:start;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:4px;min-height:168px;padding:18px 20px;border-radius:22px;color:#fff;text-decoration:none;isolation:isolate;
+  box-shadow:0 18px 40px -22px rgba(20,6,26,.75);transition:transform .45s var(--ease-o),box-shadow .45s var(--ease-o)}
+.diapo:hover{transform:translateY(-4px) scale(1.01);box-shadow:0 26px 50px -24px rgba(20,6,26,.85)}
+.diapo::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--dg);background-size:200% 200%;animation:degrade 12s ease-in-out infinite alternate}
+.d-violet{--dg:linear-gradient(135deg,#5a0861,#820B89 45%,#9a2aa8)}
+.d-vert{--dg:linear-gradient(135deg,#0f4a1b,#1a6b2b 45%,#1E7A31)}
+.d-glace{--dg:linear-gradient(135deg,#0a4652,#0f6370 45%,#0f7383)}
+.d-or{--dg:linear-gradient(135deg,#6b3700,#8a4900 45%,#9a5400)}
+.d-rose{--dg:linear-gradient(135deg,#6d0f32,#9c1c47 45%,#b0204f)}
+@keyframes degrade{0%{background-position:0% 30%}100%{background-position:100% 70%}}
+.diapo-o{position:absolute;right:-40px;bottom:-60px;width:180px;height:180px;border-radius:50%;z-index:-1;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.35),rgba(255,255,255,0) 60%);animation:bulle 10s ease-in-out infinite alternate}
+@keyframes bulle{to{transform:translate(-30px,-26px) scale(1.15)}}
+.diapo-k{font-size:.78rem;letter-spacing:.06em;text-transform:none;font-weight:600;opacity:.9}
+.diapo-n{font-family:var(--display);font-size:2.3rem;line-height:1.05;font-weight:700;letter-spacing:-.02em}
+.diapo-t{font-weight:600;font-size:1rem;line-height:1.3}
+.diapo-s{font-size:.86rem;opacity:.88}
+.diapo-b{margin-top:auto;align-self:flex-start;font-weight:600;font-size:.85rem;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);transition:background .2s}
+.diapo:hover .diapo-b{background:rgba(255,255,255,.3)}
+.carrou-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}
+.carrou-fl{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);font-size:1.2rem;line-height:1;cursor:pointer}
+.carrou-pts{display:flex;gap:6px}
+.carrou-pts button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:var(--line-2);cursor:pointer;transition:width .35s var(--ease-o),background .35s}
+.carrou-pts button[aria-current]{width:26px;background:linear-gradient(90deg,var(--c-violet),var(--c-vert))}
+@media (pointer:coarse){.carrou-fl{display:none}.carrou-pts button{width:10px;height:10px}}
+
+/* ---------- Menu d'actions flottant (ordinateur) ---------- */
+.dfab{position:fixed;right:24px;bottom:24px;z-index:40;display:none;align-items:center;gap:8px;padding:14px 20px 14px 16px;border-radius:999px;border:0;cursor:pointer;color:#fff;font-weight:600;font-family:var(--body);
+  background:linear-gradient(135deg,var(--c-violet),#9a2aa8 50%,#1E7A31);background-size:200% 200%;animation:degrade 8s ease-in-out infinite alternate;box-shadow:0 16px 34px -14px rgba(130,11,137,.8)}
+.dfab svg{width:20px;height:20px}
+.dfab::after{content:"";position:absolute;inset:-6px;border-radius:inherit;border:2px solid color-mix(in srgb,var(--c-violet) 55%,transparent);animation:onde 2.8s ease-out infinite;pointer-events:none}
+@keyframes onde{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+.dfab:hover{transform:translateY(-2px)}
+@media (min-width:900px){.dfab{display:inline-flex}}
+body.hors-session .dfab,body.tut .dfab{display:none}
+/* le panneau d'actions s'ouvre en « menu volant » : chaque bouton arrive en cascade */
+#sheet.flot .actions button{animation:volIn .5s var(--ease-o) both;animation-delay:calc(var(--k,0) * 35ms)}
+@keyframes volIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@media (min-width:900px){#sheet.flot{left:auto;right:24px;bottom:92px;top:auto;width:min(440px,calc(100vw - 48px));max-height:70vh;border-radius:22px;transform-origin:bottom right;animation:popIn .4s var(--ease-o)}}
+@keyframes popIn{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
+
+/* ---------- Formulaires structurés ---------- */
+.fhead{display:flex;gap:14px;align-items:center;padding:16px 18px;margin:-4px 0 16px;border-radius:18px;color:#fff;position:relative;overflow:hidden;isolation:isolate;
+  background:linear-gradient(120deg,#4b0751,#820B89 50%,#1E7A31);background-size:200% 200%;animation:degrade 14s ease-in-out infinite alternate}
+.fhead::after{content:"";position:absolute;right:-30px;top:-50px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 65%);z-index:-1}
+.fhead.page{margin-top:0}
+.fhead-i{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25)}
+.fhead-k{font-size:.75rem;font-weight:600;letter-spacing:.05em;opacity:.85}
+.fhead h2{margin:2px 0 2px;font-size:1.25rem;color:#fff;line-height:1.2}
+.fhead p{margin:0;font-size:.86rem;opacity:.9}
+.fpro{display:flex;flex-direction:column;gap:14px}
+.fsec{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;animation:volIn .5s var(--ease-o) both}
+.fsec:nth-of-type(2){animation-delay:40ms}.fsec:nth-of-type(3){animation-delay:80ms}.fsec:nth-of-type(4){animation-delay:120ms}.fsec:nth-of-type(5){animation-delay:160ms}
+.fsec:focus-within{border-color:color-mix(in srgb,var(--violet) 55%,var(--line));box-shadow:0 0 0 4px color-mix(in srgb,var(--violet) 12%,transparent)}
+.fsec-h{display:flex;gap:12px;align-items:center;padding:12px 16px;background:linear-gradient(90deg,color-mix(in srgb,var(--violet) 10%,var(--surface-2)),var(--surface-2));border-bottom:1px solid var(--line)}
+.fsec-n{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:10px;font-family:var(--display);font-weight:700;color:#fff;background:linear-gradient(135deg,var(--c-violet),#1E7A31)}
+.fsec-h h3{margin:0;font-size:1rem}
+.fsec-h p{margin:1px 0 0;font-size:.82rem;color:var(--muted)}
+.fsec-b{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.fsec-b .f{margin:0}
+.flabel{margin:4px 0 0;font-weight:600;font-size:.9rem}
+.checks.cols2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:6px 14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;cursor:pointer}
+.chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:inline-block;padding:8px 13px;border-radius:999px;border:1px solid var(--trait-champ);font-size:.88rem;transition:background .2s,color .2s,border-color .2s}
+.chip input:checked + span{background:var(--violet);border-color:var(--violet);color:var(--violet-ink)}
+.chip input:focus-visible + span{outline:2px solid var(--violet);outline-offset:2px}
+.factions{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:4px;
+  background:linear-gradient(to top,var(--surface) 70%,color-mix(in srgb,var(--surface) 0%,transparent))}
+#main .factions{background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.fprog{position:sticky;top:0;z-index:2;height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.fprog span{display:block;height:100%;width:var(--p,0%);background:linear-gradient(90deg,var(--c-violet),var(--c-vert));transition:width .5s var(--ease-o)}
+.ech-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ech-box>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line-2)}
+/* fieldsets des anciens formulaires : même présentation en carte */
+#sheet form.form fieldset,#main form.form fieldset{border:1px solid var(--line);border-radius:16px;padding:12px 14px 14px;background:var(--surface)}
+#sheet form.form legend,#main form.form legend{padding:4px 10px;border-radius:999px;font-weight:600;font-size:.86rem;color:var(--violet-ink);background:linear-gradient(90deg,var(--c-violet),#a23aaf)}
+/* liste « À traiter » : anneau de compte à rebours */
+.citem.ech{position:relative;padding-left:46px}
+.ech-d{position:absolute;left:12px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;background:conic-gradient(var(--vert) calc(var(--r)*360deg),var(--surface-3) 0)}
+.ech-d::after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--surface)}
+.citem.ech.late .ech-d{background:var(--bad)}
+.citem.mis .t{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+@media (prefers-reduced-motion:reduce){
+  body:not(.hors-session)::before,.kpi::after,.diapo::before,.diapo-o,.dfab,.dfab::after,.fhead{animation:none!important}
+  .fsec,#sheet.flot .actions button,#sheet.flot{animation:none!important}
+  .kpi:hover,.diapo:hover,.citem:hover,.dfab:hover{transform:none}
+}
+.f > .fl{display:block}
+/* panneaux de saisie mis en forme automatiquement */
+#sheet.pro > label.f,#sheet.pro > .g2,#sheet.pro > form > label.f,#sheet.pro > form > .g2,#sheet.pro > form > .checks,#sheet.pro > .checks,#sheet.pro > details{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+#sheet.pro > form > label.f:focus-within,#sheet.pro > label.f:focus-within{border-color:color-mix(in srgb,var(--violet) 55%,var(--line));box-shadow:0 0 0 4px color-mix(in srgb,var(--violet) 12%,transparent)}
+#sheet.pro .g2 > label.f{background:none;border:0;padding:0}
+#sheet.pro .fhead .pill{margin-top:6px;display:inline-block}
+/* couleur de base des diapositives (lisibilité garantie même sans dégradé) */
+.d-violet{background-color:#820B89}.d-vert{background-color:#1a6b2b}.d-glace{background-color:#0f6370}.d-or{background-color:#8a4900}.d-rose{background-color:#9c1c47}
+/* points du carrousel : zone de toucher de 44 px, pastille visible plus petite */
+.carrou-pts{gap:0}
+.carrou-pts button{width:28px;height:44px;background:none!important;display:grid;place-items:center}
+.carrou-pts button::before{content:"";width:8px;height:8px;border-radius:99px;background:var(--line-2);transition:width .35s var(--ease-o),background .35s}
+.carrou-pts button[aria-current]{width:40px}
+.carrou-pts button[aria-current]::before{width:26px;background:linear-gradient(90deg,var(--c-violet),var(--c-vert))}
+@media (pointer:coarse){.carrou-pts button{width:28px;height:44px}}
+
 </style>
 <script>try{var t=localStorage.getItem("cvpb-theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -1221,6 +1358,6 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{border-color:var(--
   setTimeout(function(){ montre(""); }, 8000);
 })();
 </script>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>
