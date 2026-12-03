@@ -160,6 +160,18 @@ const MENTIONS = [[16,"Très bien"],[14,"Bien"],[12,"Assez bien"],[10,"Passable"
 const mentionDe = (m, min) => m==null ? "" : m < (min??10) ? "Ajourné" : (MENTIONS.find(([s])=>m>=s)||[0,"Passable"])[1];
 const n20 = v => v==null ? "—" : v==="ABS" ? "ABS" : v==="EXC" ? "Excusé" : String(Math.round(Number(v)*100)/100).replace(".",",");
 
+/* v40 · Réduction « cas social » décidée par la Présidence : sur la mensualité, sur le T-shirt (et donc l'inscription), ou les deux.
+   Pourcentage ou montant fixe (par mensualité ; une seule fois sur le T-shirt). Le total dû devient T-shirt réduit + mensualités réduites. */
+function reductionEtu(s, P){
+  const v = Math.max(0, Number(s.redValeur)||0), t = s.redType, c = s.redCible||"mensualites";
+  const calc = base => Math.min(base, t==="pct" ? Math.round(base*Math.min(v,100)/100) : Math.round(v));
+  const mens = t && v && ["mensualites","tout"].includes(c) ? calc(P.mensualite) : 0;
+  const tee = t && v && ["tshirt","tout"].includes(c) ? calc(P.tshirt) : 0;
+  return {actif: mens>0||tee>0, type:t||"", valeur:v, cible:c, motif:s.redMotif||"", mens, tee, mensEff:P.mensualite-mens, tshirtEff:P.tshirt-tee, inscEff:P.inscription-tee};
+}
+const RED_TYPES = {pct:"Pourcentage (%)", fcfa:"Montant fixe (FCFA)"};
+const RED_CIBLES = {mensualites:"Sur chaque mensualité", tshirt:"Sur le T-shirt (inscription)", tout:"Sur les mensualités et le T-shirt"};
+const redTxt = r => !r.actif ? "" : `${r.type==="pct" ? r.valeur+" %" : F(r.valeur)+" FCFA"} · ${(RED_CIBLES[r.cible]||"").toLowerCase()}${r.mens?` (mensualité ${F(r.mensEff)} FCFA au lieu de ${F(r.mensEff+r.mens)})`:""}${r.tee?` (T-shirt ${F(r.tshirtEff)} FCFA au lieu de ${F(r.tshirtEff+r.tee)})`:""}`;
 function calculer(D, ref){
   const P = {...PARAM_DEFAUT, ...(D.params||{})}; P.seuils = {...PARAM_DEFAUT.seuils, ...((D.params||{}).seuils||{})};
   P.niveaux = [...new Set([...NIVEAUX_UVCI, ...(P.niveaux||[])])];
@@ -176,21 +188,22 @@ function calculer(D, ref){
   const etu = {};
   for (const s of D.etudiants){
     const L = parMat[s.matricule] || [];
+    const R = reductionEtu(s, P), Pe = {...P, tshirt:R.tshirtEff, inscription:R.inscEff, mensualite:R.mensEff};
     const inscPayee = L.filter(e=>e.nature===N_INSC).reduce((a,e)=>a+e.montant,0);
     const tshirtVendu = L.filter(e=>e.nature===NATURES[2]).reduce((a,e)=>a+e.montant,0);
-    const imputation = Math.max(0, inscPayee - P.tshirt);
+    const imputation = Math.max(0, inscPayee - Pe.tshirt);
     const cotiDirect = L.filter(e=>e.nature===N_COTI).reduce((a,e)=>a+e.montant,0);
     const pool = imputation + cotiDirect;
     let reste = pool; const parMois = {};
-    for (const m of mois){ const p = Math.min(P.mensualite, Math.max(0,reste)); reste -= p; parMois[m.code] = p; }
+    for (const m of mois){ const p = Math.min(Pe.mensualite, Math.max(0,reste)); reste -= p; parMois[m.code] = p; }
     const avance = Math.max(0, reste);
     const concerne = s.statut !== "Inactif";
     /* Exonération décidée par la Présidence (membres de l'équipe apprenants) : mensualités, ou mensualités et inscription */
     const exoM = ["mensualites","tout"].includes(s.exonere), exoI = s.exonere==="tout";
-    const dueEchus = concerne && !exoM ? echus.length * P.mensualite : 0;
+    const dueEchus = concerne && !exoM ? echus.length * Pe.mensualite : 0;
     const arriere = Math.max(0, dueEchus - pool);
-    const resteCourant = concerne && !exoM && courant ? Math.max(0, P.mensualite - (parMois[courant.code]||0)) : 0;
-    const inscOk = exoI || inscPayee >= P.inscription;
+    const resteCourant = concerne && !exoM && courant ? Math.max(0, Pe.mensualite - (parMois[courant.code]||0)) : 0;
+    const inscOk = exoI || inscPayee >= Pe.inscription;
     let situation, niv;
     if (!concerne){ situation = "Inactif"; niv = "mute"; }
     else if (exoM && inscOk){ situation = "Exonéré"; niv = "ok"; }
@@ -200,12 +213,12 @@ function calculer(D, ref){
     else if (resteCourant > 0){ situation = "Mois en cours"; niv = "info"; }
     else { situation = "À jour"; niv = "ok"; }
     /* Paiement échelonné : une mensualité peut être réglée en plusieurs tranches, affectées au plus ancien mois non soldé */
-    const prochainM = mois.find(m => (parMois[m.code]||0) < P.mensualite);
-    const prochain = prochainM ? {code:prochainM.code, libelle:prochainM.libelle, paye:parMois[prochainM.code]||0, reste:P.mensualite-(parMois[prochainM.code]||0)} : null;
-    const nbTranches = L.filter(e=>e.nature===N_COTI && e.montant < P.mensualite).length;
-    const enEchelonnement = mois.some(m => { const v = parMois[m.code]||0; return v>0 && v<P.mensualite; }) || (inscPayee>0 && !inscOk);
-    const ech = concerne && !exoM ? echeancierEtu(s, L, P, mois, today, parMois, inscPayee, exoI) : null;
-    etu[s.matricule] = {ech, exoM, exoI, prochain, nbTranches, enEchelonnement, inscPayee, inscOk, tshirtVendu, imputation, cotiDirect, pool, parMois, avance, dueEchus, arriere, resteCourant, situation, niv, totalVerse: L.reduce((a,e)=>a+e.montant,0), versements: L};
+    const prochainM = mois.find(m => (parMois[m.code]||0) < Pe.mensualite);
+    const prochain = prochainM ? {code:prochainM.code, libelle:prochainM.libelle, paye:parMois[prochainM.code]||0, reste:Pe.mensualite-(parMois[prochainM.code]||0)} : null;
+    const nbTranches = L.filter(e=>e.nature===N_COTI && e.montant < Pe.mensualite).length;
+    const enEchelonnement = mois.some(m => { const v = parMois[m.code]||0; return v>0 && v<Pe.mensualite; }) || (inscPayee>0 && !inscOk);
+    const ech = concerne && !exoM ? echeancierEtu(s, L, Pe, mois, today, parMois, inscPayee, exoI) : null;
+    etu[s.matricule] = {red:R, mensEff:Pe.mensualite, tshirtEff:Pe.tshirt, inscEff:Pe.inscription, ech, exoM, exoI, prochain, nbTranches, enEchelonnement, inscPayee, inscOk, tshirtVendu, imputation, cotiDirect, pool, parMois, avance, dueEchus, arriere, resteCourant, situation, niv, totalVerse: L.reduce((a,e)=>a+e.montant,0), versements: L};
   }
 
   /* --- Totaux registre --- */
@@ -764,11 +777,11 @@ function entete(titre){
   const C = S.C;
   return `<div class="spread"><div><h2>${titre}</h2><p class="small muted">${esc(compte().nom)} · ${esc(ROLES[role()]?.l)} · ${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}${C.courant?` · cotisation en cours : ${esc(C.courant.libelle)}`:""}</p></div><div class="row">${barreActions()}</div></div>`;
 }
-const aRelancer = () => S.etudiants.filter(s=>s.statut!=="Inactif").map(s=>({s, e:S.C.etu[s.matricule]})).filter(x=>x.e.arriere||x.e.resteCourant||!x.e.inscOk).sort((a,b)=>(b.e.arriere-a.e.arriere)||((P().inscription-b.e.inscPayee)-(P().inscription-a.e.inscPayee)));
+const aRelancer = () => S.etudiants.filter(s=>s.statut!=="Inactif").map(s=>({s, e:S.C.etu[s.matricule]})).filter(x=>x.e.arriere||x.e.resteCourant||!x.e.inscOk).sort((a,b)=>(b.e.arriere-a.e.arriere)||((b.e.inscEff-b.e.inscPayee)-(a.e.inscEff-a.e.inscPayee)));
 function relanceListe(max){
   const L = aRelancer();
   if (!L.length) return `<div class="empty">Personne à relancer.</div>`;
-  return `<div class="plist">${L.slice(0,max).map(({s,e})=>{ const du = (e.inscOk?0:P().inscription-e.inscPayee)+e.arriere+e.resteCourant; const tel = can("tel.voir") && S.prive[s.matricule]?.tel; return `<div class="prow"><span><a href="#" data-fiche="${esc(s.matricule)}"><b>${esc(s.nom)}</b></a><br><span class="small muted">${esc(e.situation)} · reste ${FC(du)}</span></span>${tel?`<a class="btn sm vert" href="${waLink(tel, relanceMsg(s,e))}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div>`; }).join("")}</div>${L.length>max?`<a class="btn ghost" href="#cotisations">Voir les ${L.length}</a>`:""}`;
+  return `<div class="plist">${L.slice(0,max).map(({s,e})=>{ const du = (e.inscOk?0:e.inscEff-e.inscPayee)+e.arriere+e.resteCourant; const tel = can("tel.voir") && S.prive[s.matricule]?.tel; return `<div class="prow"><span><a href="#" data-fiche="${esc(s.matricule)}"><b>${esc(s.nom)}</b></a><br><span class="small muted">${esc(e.situation)} · reste ${FC(du)}</span></span>${tel?`<a class="btn sm vert" href="${waLink(tel, relanceMsg(s,e))}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div>`; }).join("")}</div>${L.length>max?`<a class="btn ghost" href="#cotisations">Voir les ${L.length}</a>`:""}`;
 }
 function vAccueil(){
   const r = role();
@@ -966,12 +979,12 @@ const codeSpec = s => { const m = String(s||"").match(/\(([^)]+)\)\s*$/); return
 function ficheEtu(mat){
   const s = etuBy(mat); if (!s) return;
   const C = S.C, e = C.etu[mat], p = C.peda[mat], fin = can("fin.voir");
-  const moisCells = e.exoM ? `<p class="small"><span class="pill ok">Exonéré(e) des mensualités</span> ${esc(s.motifExo||"")}</p>` : C.mois.map(m => { const v = e.parMois[m.code]||0; const st = v>=P().mensualite?"ok": m.fin<C.today?(v?"part":"due"): (m.debut<=C.today?"cur":(v?"part":"fut")); return `<div class="row" style="justify-content:space-between"><span class="small">${esc(m.libelle)}</span><span class="cell ${st}">${v>=P().mensualite?"Soldé":v?`${F(v)} / ${F(P().mensualite)} · reste ${F(P().mensualite-v)}`:(st==="fut"?"À venir":"0")}</span></div>`; }).join("");
+  const moisCells = e.exoM ? `<p class="small"><span class="pill ok">Exonéré(e) des mensualités</span> ${esc(s.motifExo||"")}</p>` : C.mois.map(m => { const v = e.parMois[m.code]||0; const st = v>=e.mensEff?"ok": m.fin<C.today?(v?"part":"due"): (m.debut<=C.today?"cur":(v?"part":"fut")); return `<div class="row" style="justify-content:space-between"><span class="small">${esc(m.libelle)}</span><span class="cell ${st}">${v>=e.mensEff?"Soldé":v?`${F(v)} / ${F(e.mensEff)} · reste ${F(e.mensEff-v)}`:(st==="fut"?"À venir":"0")}</span></div>`; }).join("");
   const wa = S.prive[mat]?.tel && waLink(S.prive[mat].tel, relanceMsg(s, e));
   openSheet(`<div class="spread"><div><h2>${esc(s.nom)}</h2><p class="small muted num">${esc(s.matricule)} · ${esc(s.niveau)} · ${esc(s.specialite)} · ${s.typeFormation?esc(s.typeFormation):'<span class="pill warn">Type de formation à préciser</span>'}</p></div>${fin?`<span class="pill ${e.niv}">${esc(e.situation)}</span>`:""}</div>
-    <dl class="dl"><dt>Académie</dt><dd>${s.academie?"Inscrit(e)":"Non inscrit(e)"}</dd>${s.compte?`<dt>Membre de l'équipe</dt><dd>${esc(nomDe(s.compte))} · ${esc(fonctionsTxt(s.compte))}</dd>`:""}${s.exonere?`<dt>Exonération</dt><dd>${esc(EXO[s.exonere]||"")}${s.motifExo?` · ${esc(s.motifExo)}`:""}</dd>`:""}<dt>Statut</dt><dd>${esc(s.statut||"Actif")}</dd>${can("tel.voir")?`<dt>Téléphone</dt><dd class="num">${esc(S.prive[mat]?.tel||"Non renseigné")}</dd>`:""}</dl>
+    <dl class="dl"><dt>Académie</dt><dd>${s.academie?"Inscrit(e)":"Non inscrit(e)"}</dd>${s.compte?`<dt>Membre de l'équipe</dt><dd>${esc(nomDe(s.compte))} · ${esc(fonctionsTxt(s.compte))}</dd>`:""}${e.red?.actif?`<dt>Réduction</dt><dd>${esc(redTxt(e.red))}${e.red.motif?` · ${esc(e.red.motif)}`:""}</dd>`:""}${s.exonere?`<dt>Exonération</dt><dd>${esc(EXO[s.exonere]||"")}${s.motifExo?` · ${esc(s.motifExo)}`:""}</dd>`:""}<dt>Statut</dt><dd>${esc(s.statut||"Actif")}</dd>${can("tel.voir")?`<dt>Téléphone</dt><dd class="num">${esc(S.prive[mat]?.tel||"Non renseigné")}</dd>`:""}</dl>
     ${fin?`<div class="card"><h3>Situation financière</h3>
-      <dl class="dl"><dt>Inscription</dt><dd>${F(e.inscPayee)} / ${F(P().inscription)} FCFA ${e.inscOk?'<span class="pill ok">Soldée</span>':'<span class="pill warn">À compléter</span>'}</dd>
+      <dl class="dl"><dt>Inscription</dt><dd>${F(e.inscPayee)} / ${F(e.inscEff)} FCFA ${e.inscOk?'<span class="pill ok">Soldée</span>':'<span class="pill warn">À compléter</span>'}</dd>
       <dt>Part imputée aux cotisations</dt><dd>${F(e.imputation)} FCFA</dd><dt>Cotisations versées</dt><dd>${F(e.cotiDirect)} FCFA</dd>
       <dt>Arriéré (mois échus)</dt><dd style="color:${e.arriere?"var(--bad)":"inherit"}">${F(e.arriere)} FCFA</dd>${C.courant?`<dt>Reste du mois en cours</dt><dd>${F(e.resteCourant)} FCFA</dd>`:""}</dl>
       <div class="plist">${moisCells}</div>
@@ -1000,7 +1013,7 @@ function waLink(tel, msg){ let t = String(tel).replace(/\D/g,""); if (t.length==
 function relanceMsg(s, e){
   const prenom = s.nom.split(" ").slice(1).join(" ") || s.nom;
   const parts = [];
-  if (!e.inscOk) parts.push(`le solde de votre inscription (${F(P().inscription - e.inscPayee)} FCFA)`);
+  if (!e.inscOk) parts.push(`le solde de votre inscription (${F(e.inscEff - e.inscPayee)} FCFA)`);
   if (e.arriere) parts.push(`un arriéré de cotisation de ${F(e.arriere)} FCFA`);
   if (e.resteCourant && S.C.courant) parts.push(`${F(e.resteCourant)} FCFA pour la cotisation de ${S.C.courant.libelle}`);
   return `Bonjour ${prenom}, ici la Communauté Virtuelle de Port-Bouët (CVPB). Selon notre registre, il reste ${parts.join(", ")}. Merci de régulariser auprès de la responsable des encaissements dès que possible. Si vous avez déjà payé, signalez-le-nous pour que nous vérifiions. Bonne journée !`;
@@ -1025,7 +1038,13 @@ async function formEtu(mat, pre){
     ${presidence() ? `<fieldset class="f"><legend>Membre de l'équipe apprenant (réservé à la Présidence)</legend>
       <label class="f" for="e_cp">Compte lié (tuteur, responsable…)<select id="e_cp">${opts(actifsTous().filter(c=>c.role!=="president").map(c=>[c.em, `${c.nom} · ${fonctionsTxt(c.em)}`]), s.compte||"", "— Aucun —")}</select></label>
       <div class="g2"><label class="f" for="e_ex">Exonération<select id="e_ex">${opts(Object.entries(EXO), s.exonere||"", "Aucune (paie normalement)")}</select></label>
-      <label class="f" for="e_mx">Motif<input type="text" id="e_mx" maxlength="80" value="${esc(s.motifExo||"")}" placeholder="Ex. : tuteur IAN-RSI L1"></label></div></fieldset>`
+      <label class="f" for="e_mx">Motif<input type="text" id="e_mx" maxlength="80" value="${esc(s.motifExo||"")}" placeholder="Ex. : tuteur IAN-RSI L1"></label></div></fieldset>
+    <fieldset class="f"><legend>Réduction « cas social » (réservé à la Présidence)</legend>
+      <div class="g2"><label class="f" for="e_rt">Type<select id="e_rt">${opts(Object.entries(RED_TYPES), s.redType||"", "Aucune réduction")}</select></label>
+      <label class="f" for="e_rv">Valeur<input type="number" id="e_rv" min="0" step="1" inputmode="numeric" value="${esc(s.redValeur||"")}" placeholder="Ex. : 50 ou 2000"></label></div>
+      <div class="g2"><label class="f" for="e_rc">S'applique<select id="e_rc">${opts(Object.entries(RED_CIBLES), s.redCible||"mensualites")}</select></label>
+      <label class="f" for="e_rm">Motif (visible par l'étudiant)<input type="text" id="e_rm" maxlength="80" value="${esc(s.redMotif||"")}" placeholder="Ex. : situation sociale étudiée"></label></div>
+      <span class="small muted">Le montant fixe s'applique à chaque mensualité, et une seule fois sur le T-shirt. L'étudiant voit sa réduction et ses nouveaux montants dans son espace Académie. Ne s'applique pas aux membres exonérés.</span></fieldset>`
     : s.exonere ? `<p class="small"><span class="pill ok">${esc(EXO[s.exonere])}</span> décidée par la Présidence.</p>` : ""}
     <div id="dup"></div>
     <div class="row"><button class="btn primary" type="submit">${isNew?"Enregistrer et générer le matricule":"Enregistrer"}</button><button class="btn" type="button" data-close>Annuler</button></div>
@@ -1041,6 +1060,12 @@ async function formEtu(mat, pre){
     ev.preventDefault();
     const data = {nom:$("#e_n").value.trim().replace(/\s+/g," "), niveau:$("#e_niv").value, specialite:$("#e_sp").value, typeFormation:$("#e_tf").value, statut:$("#e_st").value, academie:$("#e_ac").checked, dateInscription:$("#e_di").value||"", majLe:nowISO()};
     if (presidence()){ data.compte = $("#e_cp").value; data.exonere = $("#e_ex").value; data.motifExo = $("#e_mx").value.trim();
+      const rt = $("#e_rt").value, rv = Math.max(0, Number($("#e_rv").value)||0);
+      if (rt && (!rv || (rt==="pct" && rv>100))) return toast(rt==="pct" ? "Pourcentage : indiquez une valeur de 1 à 100." : "Indiquez le montant de la réduction en FCFA.");
+      if (rt && !$("#e_rm").value.trim()) return toast("Indiquez le motif de la réduction : l'étudiant le verra.");
+      const avant = `${s.redType||""}|${s.redValeur||0}|${s.redCible||""}`, apres = `${rt}|${rt?rv:0}|${rt?$("#e_rc").value:""}`;
+      data.redType = rt; data.redValeur = rt ? rv : 0; data.redCible = rt ? $("#e_rc").value : ""; data.redMotif = rt ? $("#e_rm").value.trim() : "";
+      if (avant!==apres){ data.redLe = rt ? nowISO() : ""; }
       if (data.compte){ const dj = S.etudiants.find(x=>x.compte===data.compte && x.matricule!==mat); if (dj) return toast(`Ce compte est déjà lié à ${dj.matricule} · ${dj.nom}.`); } }
     if (!data.nom){ toast("Le nom est obligatoire."); return; }
     const tel = $("#e_tel").value.trim();
@@ -1080,20 +1105,20 @@ function vRegistre(){
 const moisLib = c => S.C.mois.find(m=>m.code===c)?.libelle || c || "—";
 /* Échelonnement : décrit comment un montant sera affecté (tranche, mois soldés, reste) */
 function trancheDe(e, na, mt){
-  if (na===N_INSC) return mt < Math.max(0, P().inscription - e.inscPayee);
+  if (na===N_INSC) return mt < Math.max(0, e.inscEff - e.inscPayee);
   if (na===N_COTI) return !!e.prochain && mt < e.prochain.reste;
   return false;
 }
 function affectationTxt(e, na, mt){
-  const mens = P().mensualite;
+  const mens = e?.mensEff ?? P().mensualite;
   if (na===N_INSC){
-    const reste = Math.max(0, P().inscription - e.inscPayee), ts = P().tshirt;
+    const reste = Math.max(0, e.inscEff - e.inscPayee), ts = e.tshirtEff;
     if (!reste) return `Inscription déjà soldée : ce montant s'ajoutera aux cotisations.`;
     if (e.inscPayee < ts && e.inscPayee + mt < ts) return `<b style="color:var(--bad)">Refusé : le T-shirt (${F(ts)} FCFA) se paie en une seule fois.</b> Le premier versement de l'inscription doit être d'au moins ${F(ts - e.inscPayee)} FCFA.`;
     const tsTxt = e.inscPayee < ts ? `T-shirt payé (${F(ts)} FCFA)` : "T-shirt déjà payé";
     return mt < reste ? `${tsTxt} · <b>paiement échelonné de l'inscription</b> : il restera ${F(reste-mt)} FCFA à payer (part cotisation, payable en plusieurs fois).` : `${tsTxt} · inscription soldée${mt>reste?` ; ${F(mt-reste)} FCFA imputés aux cotisations`:""}.`;
   }
-  if (na===NATURES[2]) return mt < P().tshirt ? `<b style="color:var(--bad)">Refusé : le T-shirt (${F(P().tshirt)} FCFA) se paie en une seule fois.</b>` : "";
+  if (na===NATURES[2]) return mt < (e?.tshirtEff ?? P().tshirt) ? `<b style="color:var(--bad)">Refusé : le T-shirt (${F(e?.tshirtEff ?? P().tshirt)} FCFA) se paie en une seule fois.</b>` : "";
   if (na!==N_COTI) return "";
   const C = S.C; let reste = mt; const L = [];
   for (const m of C.mois){
@@ -1132,11 +1157,11 @@ function formEnc(matInit){
   const suggest = () => {
     const m = matOf(), e = m && C.etu[m], na = $("#n_na").value;
     $("#n_pyw").hidden = !!m;
-    $("#n_sit").innerHTML = e ? `<div class="banner" style="border-color:var(--line);background:var(--violet-soft)">Inscription ${e.inscOk?"soldée":"à compléter : reste "+F(P().inscription-e.inscPayee)+" FCFA"} · arriéré ${F(e.arriere)} FCFA${e.prochain?` · prochain mois à solder : <b>${esc(e.prochain.libelle)}</b> (${e.prochain.paye?`${F(e.prochain.paye)} déjà versés, `:""}reste ${F(e.prochain.reste)} FCFA)`:" · toutes les mensualités sont soldées"}</div>` : ($("#n_m").value.trim()?`<div class="banner">Étudiant introuvable : choisissez dans la liste ou laissez vide pour un payeur hors liste.</div>`:"");
+    $("#n_sit").innerHTML = e ? `<div class="banner" style="border-color:var(--line);background:var(--violet-soft)">Inscription ${e.inscOk?"soldée":"à compléter : reste "+F(e.inscEff-e.inscPayee)+" FCFA"} · arriéré ${F(e.arriere)} FCFA${e.prochain?` · prochain mois à solder : <b>${esc(e.prochain.libelle)}</b> (${e.prochain.paye?`${F(e.prochain.paye)} déjà versés, `:""}reste ${F(e.prochain.reste)} FCFA)`:" · toutes les mensualités sont soldées"}</div>` : ($("#n_m").value.trim()?`<div class="banner">Étudiant introuvable : choisissez dans la liste ou laissez vide pour un payeur hors liste.</div>`:"");
     if (!$("#n_mt").dataset.touched){
       let v = "";
-      if (na===N_INSC) v = e ? Math.max(0, P().inscription - e.inscPayee) || P().inscription : P().inscription;
-      else if (na===N_COTI) v = e?.prochain ? e.prochain.reste : P().mensualite;
+      if (na===N_INSC) v = e ? Math.max(0, e.inscEff - e.inscPayee) || e.inscEff : P().inscription;
+      else if (na===N_COTI) v = e?.prochain ? e.prochain.reste : (e?.mensEff ?? P().mensualite);
       else if (na===NATURES[2]) v = P().tshirt;
       $("#n_mt").value = v || "";
     }
@@ -1358,7 +1383,7 @@ function vCotisations(){
   if (f.situation) L = L.filter(s=>C.etu[s.matricule].situation===f.situation);
   const actifs = S.etudiants.filter(s=>s.statut!=="Inactif");
   const tot = k => actifs.reduce((a,s)=>a+C.etu[s.matricule][k],0);
-  const attenduCourant = C.courant ? actifs.filter(s=>!C.etu[s.matricule].exoM).length*P().mensualite : 0;
+  const attenduCourant = C.courant ? actifs.filter(s=>!C.etu[s.matricule].exoM).reduce((a,s)=>a+C.etu[s.matricule].mensEff,0) : 0;
   const recuCourant = C.courant ? actifs.reduce((a,s)=>a+(C.etu[s.matricule].parMois[C.courant.code]||0),0) : 0;
   return `<div class="spread"><h2>Suivi des inscriptions et cotisations</h2>${can("export")?`<button class="btn" id="expCot">Exporter (CSV)</button>`:""}</div>
   <div class="kpis">
@@ -1372,7 +1397,7 @@ function vCotisations(){
   <span class="small muted">Règle : l'inscription (${F(P().inscription)} FCFA) comprend le T-shirt (${F(P().tshirt)}) ; tout montant au-delà du T-shirt est imputé aux cotisations, affectées mois après mois. Un mois devient un arriéré une fois terminé. Le T-shirt obligatoire se paie en une seule fois ; le reste de l'inscription et les mensualités peuvent être payés en plusieurs tranches, chaque tranche complétant le plus ancien mois non soldé (case orange = mois payé en partie).</span></div>
   <div class="tablewrap"><table><thead><tr><th>Matricule</th><th>Nom et prénoms</th><th>Inscription</th>${C.mois.map(m=>`<th title="${esc(m.libelle)}">${esc(m.code)}</th>`).join("")}<th class="r">Arriéré</th><th>Situation</th>${tel?"<th></th>":""}</tr></thead><tbody>
   ${L.map(s=>{ const e = C.etu[s.matricule]; return `<tr class="click" data-mat="${esc(s.matricule)}"><td class="num">${esc(s.matricule)}</td><td><b>${esc(s.nom)}</b></td><td>${e.exoI?'<span class="cell ok">Exonéré</span>':e.inscOk?'<span class="cell ok">Soldée</span>':e.inscPayee?`<span class="cell part">${F(e.inscPayee)}</span>`:e.tshirtVendu?'<span class="cell part" title="T-shirt acheté hors inscription">T-shirt seul</span>':'<span class="cell due">Non payée</span>'}</td>
-    ${C.mois.map(m=>{ if (e.exoM) return `<td><span class="cell ok" title="Exonéré(e) des mensualités">Exo</span></td>`; const v = e.parMois[m.code]||0, full = v>=P().mensualite; const st = full?"ok": m.fin<C.today?(v?"part":"due"): m.debut<=C.today?"cur":(v?"part":"fut"); return `<td><span class="cell ${st}" ${v&&!full?`title="${F(v)} / ${F(P().mensualite)} FCFA versés"`:""}>${full?"✓":v?F(v):st==="fut"?"·":"0"}</span></td>`; }).join("")}
+    ${C.mois.map(m=>{ if (e.exoM) return `<td><span class="cell ok" title="Exonéré(e) des mensualités">Exo</span></td>`; const v = e.parMois[m.code]||0, full = v>=e.mensEff; const st = full?"ok": m.fin<C.today?(v?"part":"due"): m.debut<=C.today?"cur":(v?"part":"fut"); return `<td><span class="cell ${st}" ${v&&!full?`title="${F(v)} / ${F(e.mensEff)} FCFA versés"`:""}>${full?"✓":v?F(v):st==="fut"?"·":"0"}</span></td>`; }).join("")}
     <td class="r" style="color:${e.arriere?"var(--bad)":"inherit"}">${F(e.arriere)}</td><td><span class="pill ${e.niv}">${esc(e.situation)}</span></td>
     ${tel?`<td>${S.prive[s.matricule]?.tel && (e.arriere||e.resteCourant||!e.inscOk) && s.statut!=="Inactif" ?`<a class="btn sm" href="${waLink(S.prive[s.matricule].tel, relanceMsg(s,e))}" target="_blank" rel="noopener" data-stop="1">Relancer</a>`:""}</td>`:""}</tr>`; }).join("")}
   </tbody></table></div>
@@ -2940,7 +2965,7 @@ function rptEtudiant(mat){
   const s = etuBy(mat); if (!s) return; const C = S.C, e = C.etu[mat], p = C.peda[mat], fin = can("fin.voir");
   imprimer("Fiche individuelle de l'étudiant", `${s.nom} · ${s.matricule}`, `
     <h2>1. Identification</h2>${T_(["Matricule","Nom et prénoms","Niveau","Spécialité","Académie","Statut"], [[s.matricule,s.nom,s.niveau,s.specialite,s.academie?"Inscrit(e)":"Non inscrit(e)",s.statut||"Actif"]])}
-    ${fin?`<h2>2. Situation financière</h2>${KP([[FC(e.inscPayee),`inscription payée / ${F(P().inscription)}`],[FC(e.totalVerse),"total versé"],[FC(e.arriere),"arriéré"],[e.situation,"situation"]])}
+    ${fin?`<h2>2. Situation financière</h2>${KP([[FC(e.inscPayee),`inscription payée / ${F(e.inscEff)}`],[FC(e.totalVerse),"total versé"],[FC(e.arriere),"arriéré"],[e.situation,"situation"]])}
     ${T_(["Mois","#Versé"], C.mois.map(m=>[m.libelle, F(e.parMois[m.code]||0)]))}
     <h3>Versements</h3>${T_(["N°","Date","Nature","Mode","#Montant"], e.versements.map(v=>[v.num,dFR(v.date),v.nature,v.mode,F(v.montant)]))}`:""}
     <h2>${fin?3:2}. Suivi pédagogique · CVPB Académie</h2>${KP([[`${p.pres}/${p.total}`,"séances Académie suivies"],[pct(p.assiduite),"assiduité"],[`${p.tut.pres}/${p.tut.total}`,"séances de tutorat"],[p.moyenneGenerale==null?"—":n20(p.moyenneGenerale)+" /20","moyenne générale"]])}
@@ -3143,7 +3168,7 @@ const telDe = mat => S.prive[mat]?.tel || "";
 
 function situationTxt(e){
   const parts = [];
-  if (!e.inscOk) parts.push(`solde d'inscription ${F(P().inscription - e.inscPayee)} FCFA`);
+  if (!e.inscOk) parts.push(`solde d'inscription ${F(e.inscEff - e.inscPayee)} FCFA`);
   if (e.arriere) parts.push(`arriéré de cotisation ${F(e.arriere)} FCFA`);
   if (e.resteCourant && S.C.courant) parts.push(`cotisation de ${S.C.courant.libelle} : ${F(e.resteCourant)} FCFA`);
   return parts.length ? `Il vous reste à payer : ${parts.join(" ; ")}.` : "Vous êtes à jour de vos paiements. Merci !";
