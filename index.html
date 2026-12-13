@@ -13,11 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CVPB">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Figtree:wght@400;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Figtree:wght@400;600;700&display=swap"></noscript>
-<link rel="modulepreload" href="app.js?v=41">
+<link rel="preload" as="font" type="font/woff2" href="unbounded-700.woff2" crossorigin>
+<link rel="modulepreload" href="app.js?v=42">
 <style>
 :root{
   /* Charte CVPB : violet du livre + vert de l'anneau, fond blanc légèrement lilas. Barre d'en-tête violette, navigation en onglets défilants, contenu en cartes. */
@@ -1311,14 +1308,16 @@ body.hors-session .dfab,body.tut .dfab{display:none}
 </style>
 <style id="pulse">
 /* ===== v41 · Design Pulse : polices Unbounded + Figtree, palette violet/vert CVPB, barre flottante, menu plein écran, carrousel des pôles ===== */
-:root{
-  --display:"Unbounded","Segoe UI",system-ui,sans-serif; --body:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+@font-face{font-family:"Unbounded";font-weight:700;font-style:normal;font-display:swap;src:url(unbounded-700.woff2) format("woff2")}
+html:root,html:root[data-theme="light"]{
+  --display:"Unbounded","Segoe UI",system-ui,sans-serif; --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --pe:cubic-bezier(.22,1,.36,1); --ease:var(--pe); --ease-out:var(--pe);
   --bg:#F6F1F8; --surface:#fff; --surface-2:#FBF8FC; --surface-3:#F0E8F4; --ink:#170F1D; --muted:#5E5266; --line:#E3D9E8; --line-2:#D5C8DC;
   --violet:#820B89; --violet-2:#5E0664; --violet-soft:#F3E4F5; --vert:#30A346; --vert-soft:#E3F4E6;
   --r:20px; --shadow:0 1px 2px rgba(23,15,29,.05),0 12px 30px -14px rgba(130,11,137,.22);
 }
-:root[data-theme="dark"]{
+html:root[data-theme="dark"]{
+  --display:"Unbounded","Segoe UI",system-ui,sans-serif; --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; --pe:cubic-bezier(.22,1,.36,1);
   --bg:#0F0A14; --surface:#1B1323; --surface-2:#221829; --surface-3:#2B2034; --ink:#F3EDF6; --muted:#B9ADC1; --line:#2E2236; --line-2:#3C2E47;
   --violet:#E08BE8; --violet-2:#D06FDA; --violet-ink:#1a0620; --violet-soft:#3A1F42; --vert:#6FD27F; --vert-soft:#173A1F;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 32px -14px rgba(0,0,0,.7);
@@ -1339,8 +1338,8 @@ header.top::after{height:2px;background:linear-gradient(90deg,var(--violet) 0 55
 @media (hover:hover){.btn:hover{transform:translateY(-2px)}}
 main{padding-bottom:132px}
 @media (prefers-reduced-motion: no-preference){
-  main>*{animation:pin .55s var(--pe) both}
-  main>*:nth-child(2){animation-delay:.05s} main>*:nth-child(3){animation-delay:.1s} main>*:nth-child(4){animation-delay:.15s} main>*:nth-child(n+5){animation-delay:.2s}
+  main.nav>*{animation:pin .4s var(--pe) both}
+  main.nav>*:nth-child(2){animation-delay:.04s} main.nav>*:nth-child(3){animation-delay:.08s} main.nav>*:nth-child(n+4){animation-delay:.12s}
   @keyframes pin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 }
 /* barre du bas flottante */
@@ -1356,7 +1355,7 @@ main{padding-bottom:132px}
   .toast{bottom:96px}
 }
 /* menu plein écran, ouvert en cercle depuis la barre */
-#overlay:has(#sheet.plein){align-items:stretch;justify-content:stretch;background:#170F1D;z-index:60 !important}
+#overlay.plein{align-items:stretch;justify-content:stretch;background:#170F1D;z-index:60 !important}
 #sheet.plein{max-width:none;width:100%;max-height:100%;height:100%;border-radius:0;box-shadow:none;background:#170F1D;color:#F3EDF6;padding:max(18px,env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));gap:18px;overflow:auto;
   animation:menuRev .6s var(--pe) both}
 @keyframes menuRev{from{clip-path:circle(0 at 50% calc(100% - 44px))}to{clip-path:circle(150% at 50% calc(100% - 44px))}}
@@ -1387,7 +1386,7 @@ main{padding-bottom:132px}
 .pole-m{font-size:.76rem;font-weight:700;opacity:.8}
 .pole-c:active{transform:scale(.96)}
 @media (min-width:900px){ .poles{margin:0} .poles-rail{padding:6px 4px 18px;scroll-padding-inline:4px} .pole-c{width:290px;opacity:1;transform:none} }
-@media (prefers-reduced-motion: reduce){ #sheet.plein,#sheet.plein .menu a,main>*{animation:none!important} .pole-c{transition:none} }
+@media (prefers-reduced-motion: reduce){ #sheet.plein,#sheet.plein .menu a,main.nav>*{animation:none!important} .pole-c{transition:none} }
 </style>
 <script>try{var t=localStorage.getItem("cvpb-theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -1439,6 +1438,6 @@ main{padding-bottom:132px}
   setTimeout(function(){ montre(""); }, 8000);
 })();
 </script>
-<script type="module" src="app.js?v=41"></script>
+<script type="module" src="app.js?v=42"></script>
 </body>
 </html>

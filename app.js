@@ -374,7 +374,7 @@ function lierLibelles(root){
 }
 function openSheet(html){
   if (!$("#overlay").classList.contains("open")) S.retourFocus = document.activeElement;
-  $("#sheet").classList.remove("flot","plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
+  $("#sheet").classList.remove("flot","plein"); $("#overlay").classList.remove("plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
   $("#sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
   lierLibelles($("#sheet")); try { formulairePro($("#sheet")); } catch(e){ console.error(e); }
   const t = $("#sheet").querySelector("h2"); $("#overlay").setAttribute("aria-label", t ? t.textContent.trim() : "Panneau");
@@ -389,7 +389,7 @@ addEventListener("keydown", e => {
   if (e.shiftKey && (document.activeElement===pr || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); de.focus(); }
   else if (!e.shiftKey && (document.activeElement===de || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); pr.focus(); }
 });
-function closeSheet(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("flot","plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); ["#bMenu","#bFab","#fabDesk"].forEach(id => $(id) && $(id).setAttribute("aria-expanded","false")); const r = S.retourFocus, rid = r?.id; S.retourFocus = null; setTimeout(()=>{ const el = r && document.contains(r) ? r : (rid ? document.getElementById(rid) : null); el && el.focus({preventScroll:true}); }, 60); }
+function closeSheet(){ $("#overlay").classList.remove("open","plein"); $("#sheet").classList.remove("flot","plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); ["#bMenu","#bFab","#fabDesk"].forEach(id => $(id) && $(id).setAttribute("aria-expanded","false")); const r = S.retourFocus, rid = r?.id; S.retourFocus = null; setTimeout(()=>{ const el = r && document.contains(r) ? r : (rid ? document.getElementById(rid) : null); el && el.focus({preventScroll:true}); }, 60); }
 $("#overlay").addEventListener("click", e => { if (e.target.id==="overlay") closeSheet(); });
 addEventListener("keydown", e => { if (e.key==="Escape" && $("#overlay").classList.contains("open")) closeSheet(); });
 const opts = (L, sel, ph) => (ph!=null?`<option value="">${esc(ph)}</option>`:"") + L.map(v => { const [val,lab] = Array.isArray(v)?v:[v,v]; return `<option value="${esc(val)}" ${String(val)===String(sel??"")?"selected":""}>${esc(lab)}</option>`; }).join("");
@@ -581,6 +581,7 @@ function rendu(){
   navigation(unifie() ? menuUnifie(lab, nb) : VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(unifie() ? c.role : role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
+  { const cle = S.uid+"|"+v; main.classList.toggle("nav", S.derniereVue !== cle); S.derniereVue = cle; }
   main.innerHTML = (v==="accueil" ? heroAccueil() + polesCarrousel() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
@@ -2272,7 +2273,7 @@ function navigation(items, courant, principaux){
     $("#bMenu").setAttribute("aria-expanded","true");
     openSheet(`<div class="spread"><h2>Menu</h2><button class="btn ghost" data-close>Fermer</button></div>
       ${G.map(([p,L])=>`<div class="mgrp" style="--pc:${poleCoul(p)[0]};--pl:${poleCoul(p)[2]}"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
-    volant(); $("#sheet").classList.add("plein");
+    volant(); $("#sheet").classList.add("plein"); $("#overlay").classList.add("plein");
     $("#sheet").querySelectorAll(".menu a").forEach(a => a.addEventListener("click", () => closeSheet()));
   };
   const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
