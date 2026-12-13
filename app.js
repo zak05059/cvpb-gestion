@@ -374,7 +374,7 @@ function lierLibelles(root){
 }
 function openSheet(html){
   if (!$("#overlay").classList.contains("open")) S.retourFocus = document.activeElement;
-  $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
+  $("#sheet").classList.remove("flot","plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML = html; $("#overlay").classList.add("open");
   $("#sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
   lierLibelles($("#sheet")); try { formulairePro($("#sheet")); } catch(e){ console.error(e); }
   const t = $("#sheet").querySelector("h2"); $("#overlay").setAttribute("aria-label", t ? t.textContent.trim() : "Panneau");
@@ -389,7 +389,7 @@ addEventListener("keydown", e => {
   if (e.shiftKey && (document.activeElement===pr || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); de.focus(); }
   else if (!e.shiftKey && (document.activeElement===de || !$("#sheet").contains(document.activeElement))){ e.preventDefault(); pr.focus(); }
 });
-function closeSheet(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("flot"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); ["#bMenu","#bFab","#fabDesk"].forEach(id => $(id) && $(id).setAttribute("aria-expanded","false")); const r = S.retourFocus, rid = r?.id; S.retourFocus = null; setTimeout(()=>{ const el = r && document.contains(r) ? r : (rid ? document.getElementById(rid) : null); el && el.focus({preventScroll:true}); }, 60); }
+function closeSheet(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("flot","plein"); document.body.classList.remove("menu-ouvert"); $("#sheet").innerHTML=""; queueRender(); ["#bMenu","#bFab","#fabDesk"].forEach(id => $(id) && $(id).setAttribute("aria-expanded","false")); const r = S.retourFocus, rid = r?.id; S.retourFocus = null; setTimeout(()=>{ const el = r && document.contains(r) ? r : (rid ? document.getElementById(rid) : null); el && el.focus({preventScroll:true}); }, 60); }
 $("#overlay").addEventListener("click", e => { if (e.target.id==="overlay") closeSheet(); });
 addEventListener("keydown", e => { if (e.key==="Escape" && $("#overlay").classList.contains("open")) closeSheet(); });
 const opts = (L, sel, ph) => (ph!=null?`<option value="">${esc(ph)}</option>`:"") + L.map(v => { const [val,lab] = Array.isArray(v)?v:[v,v]; return `<option value="${esc(val)}" ${String(val)===String(sel??"")?"selected":""}>${esc(lab)}</option>`; }).join("");
@@ -581,7 +581,7 @@ function rendu(){
   navigation(unifie() ? menuUnifie(lab, nb) : VIEWS.filter(x=>x.ok()).map(x=>({id:x.id, l:x.id==="consignes"&&!lectureTotale()?"Mes consignes":lab(x), n:nb(x)})), v, principauxDe(unifie() ? c.role : role()));
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
-  main.innerHTML = (v==="accueil" ? heroAccueil() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
+  main.innerHTML = (v==="accueil" ? heroAccueil() + polesCarrousel() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
   if (v==="notifications") marquerLu();
@@ -2239,6 +2239,9 @@ const POLES = [
 ];
 const TPOLE = {"t-accueil":"accueil","t-programme":"programme","t-notifs":"notifications","t-consignes":"consignes","t-taches":"taches","t-reunions":"reunions","t-organigramme":"organigramme","t-hebdo":"equipe","t-rapports":"equipe","t-nouveau":"equipe","t-etudiants":"suivi","t-delegues":"delegues","t-classement":"classement","t-compte":"compte"};
 const poleDe = id => (POLES.find(([,L])=>L.includes(id)) || POLES.find(([,L])=>L.includes(TPOLE[id]||id)) || ["Autres"])[0];
+/* v41 · Design Pulse : couleur et texte de chaque pôle (menu plein écran et carrousel de l'accueil) */
+const POLE_STYLE = {"Pilotage":["#820B89","#fff","#E08BE8"],"Gouvernance":["#3A0640","#fff","#C79BD2"],"Rapports et performance":["#FFC24D","#170F1D","#FFC24D"],"CVPB Académie":["#30A346","#fff","#6FD27F"],"Finances":["#E1FEFE","#170F1D","#E1FEFE"],"Mon tutorat":["#1f7a2e","#fff","#6FD27F"],"Communication":["#FF6B57","#170F1D","#FF9A8B"],"Administration":["#5E0664","#fff","#D6A0DC"],"Autres":["#5E5266","#fff","#CDBFD6"]};
+const poleCoul = p => (POLE_STYLE[p]||POLE_STYLE.Autres);
 function grouper(items){
   const G = POLES.map(([p])=>[p,[]]), autres = [];
   items.forEach(x => { const g = G.find(([p])=>p===poleDe(x.id)); (g ? g[1] : autres).push(x); });
@@ -2248,7 +2251,7 @@ function grouper(items){
 function navigation(items, courant, principaux){
   const nb = n => n ? `<b class="nb">${n>99?"99+":n}</b>` : "";
   const lienSide = x => `<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`;
-  const G = grouper(items);
+  const G = grouper(items); S.menuG = G;
   $("#sidenav").innerHTML = G.map(([p,L])=>`<div class="grp"><p class="gl">${esc(p)}</p>${L.map(lienSide).join("")}</div>`).join("");
   $("#tabs").innerHTML = "";
   const cur = items.find(x=>x.id===courant), c = compte();
@@ -2268,8 +2271,8 @@ function navigation(items, courant, principaux){
   $("#bMenu").onclick = () => {
     $("#bMenu").setAttribute("aria-expanded","true");
     openSheet(`<div class="spread"><h2>Menu</h2><button class="btn ghost" data-close>Fermer</button></div>
-      ${G.map(([p,L])=>`<div class="mgrp"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
-    volant();
+      ${G.map(([p,L])=>`<div class="mgrp" style="--pc:${poleCoul(p)[0]};--pl:${poleCoul(p)[2]}"><p class="gl">${esc(p)}</p><div class="menu">${L.map(x=>`<a href="#${x.id}" ${x.id===courant?'aria-current="page"':""}>${icoDe(x.id)}<span>${esc(x.l)}</span>${nb(x.n)}</a>`).join("")}</div></div>`).join("")}`);
+    volant(); $("#sheet").classList.add("plein");
     $("#sheet").querySelectorAll(".menu a").forEach(a => a.addEventListener("click", () => closeSheet()));
   };
   const av = $("#avatar"); if (av && c){ av.hidden = false; av.textContent = initiales(c.nom); }
@@ -3651,6 +3654,27 @@ function carrouselAccueil(){
     ${D.length>1?`<div class="carrou-nav"><button type="button" class="carrou-fl" data-car="-1" aria-label="Précédent">‹</button><div class="carrou-pts">${D.map((d,i)=>`<button type="button" data-cari="${i}" aria-label="Diapositive ${i+1}" ${i?"":'aria-current="true"'}></button>`).join("")}</div><button type="button" class="carrou-fl" data-car="1" aria-label="Suivant">›</button></div>`:""}
   </section>`;
 }
+
+/* v41 · Carrousel des pôles (accueil) : chaque carte ouvre le premier écran du pôle ; les écrans réellement accessibles au rôle seulement */
+function polesCarrousel(){
+  const G = (S.menuG||[]).filter(([p,L])=>L.length && !(L.length===1 && L[0].id==="accueil"));
+  if (G.length < 2) return "";
+  const cartes = G.map(([p,L],i)=>{ const [bg,tx] = poleCoul(p), x = L.find(y=>y.id!=="accueil") || L[0], nb = L.reduce((a,y)=>a+(y.n||0),0);
+    return `<a class="pole-c" href="#${esc(x.id)}" style="--pc:${bg};--pt:${tx}" role="group" aria-roledescription="diapositive" aria-label="${i+1} sur ${G.length} : ${esc(p)}">
+      <span class="pole-n">${String(i+1).padStart(2,"0")}</span>${nb?`<b class="pole-b">${nb>99?"99+":nb}</b>`:""}
+      <span class="pole-t">${esc(p)}</span>
+      <span class="pole-l">${L.slice(0,3).map(y=>esc(y.l)).join(" · ")}</span>
+      <span class="pole-m">${L.length} écran${L.length>1?"s":""}</span></a>`; }).join("");
+  return `<section class="poles" aria-roledescription="carrousel" aria-label="Les pôles de la CVPB"><div class="poles-h"><h2>Vos pôles</h2><span class="muted small">Faites glisser</span></div><div class="poles-rail" id="polesRail" tabindex="0">${cartes}</div></section>`;
+}
+function animerPoles(){
+  const r = $("#polesRail"); if (!r) return;
+  const C = [...r.children]; if (!C.length) return;
+  const maj = () => { const m = r.getBoundingClientRect(), mid = m.left + m.width/2; C.forEach(c => { const b = c.getBoundingClientRect(), d = Math.min(1, Math.abs((b.left + b.width/2) - mid) / (m.width*.62)); c.style.setProperty("--d", d.toFixed(3)); }); };
+  r.addEventListener("scroll", () => requestAnimationFrame(maj), {passive:true}); maj();
+  /* centre la première carte sans animation */
+  r.scrollLeft = 0; requestAnimationFrame(maj);
+}
 function animerCarrousel(){
   const p = $("#carPiste"); if (!p) return;
   const n = p.children.length, pts = [...document.querySelectorAll("[data-cari]")];
@@ -4392,7 +4416,7 @@ function actionsRapides(){
 /* Après chaque rendu : animations à l'arrivée sur une page seulement (pas à chaque mise à jour en direct) */
 function finRendu(){
   try { lierLibelles($("#main")); } catch(e){}
-  try { animerCarrousel(); fabBureau(); } catch(e){ console.error(e); }
+  try { animerCarrousel(); animerPoles(); fabBureau(); } catch(e){ console.error(e); }
   try { veilleEcheances(); } catch(e){ console.error(e); }
   try { if (S.uid && S.loaded?.params && S.C) routineEcheances(); } catch(e){ console.error(e); }
   try { majApercu(); } catch(e){ console.error(e); }
