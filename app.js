@@ -479,6 +479,11 @@ const VIEWS = [
   {id:"taches", l:"Tâches", ok:()=>true},
   {id:"decisions", l:"Décisions", ok:()=>gouvSup() || S.decisions.length>0},
   {id:"reunions", l:"Réunions", ok:()=>true},
+  {id:"bureau", l:"Bureau général 2026-2027", ok:()=>true},
+  {id:"mafiche", l:"Ma fiche de poste", ok:()=>true},
+  {id:"espaces", l:"Espaces des pôles", ok:()=>true},
+  {id:"evalbureau", l:"Évaluation par composante", ok:()=>presidence() || gouvSup()},
+  {id:"referentiel", l:"Règles de fonctionnement", ok:()=>true},
   {id:"organigramme", l:"Organigramme", ok:()=>true},
   {id:"suivi", l:"Suivi des étudiants", ok:RL("tuteurs","accompagnement","secretaire","formation")},
   {id:"synthese", l:"Synthèses et rapports", ok:RL("secretaire","formation","tuteurs","accompagnement")},
@@ -582,12 +587,12 @@ function rendu(){
   majBadge();
   if (v==="depots") S.sub.caisse = "depots";
   { const cle = S.uid+"|"+v; main.classList.toggle("nav", S.derniereVue !== cle); S.derniereVue = cle; }
-  main.innerHTML = (v==="accueil" ? heroAccueil() + polesCarrousel() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
+  main.innerHTML = (v==="accueil" ? heroAccueil() + polesCarrousel() + carrouselAccueil() + blocSemaine() + anneaux() + (lectureTotale() ? blocActivite() : "") + blocGouv() + blocConsignes() : "") + (v==="accueil" ? blocProgramme() + blocEquipe() : "") + ({programme:vProgramme, equipe:vEquipe, delegues:vDelegues, taches:vTaches, decisions:vDecisions, reunions:vReunions, organigramme:vOrganigramme, bureau:vBureau, mafiche:vMaFiche, espaces:vEspaces, evalbureau:vEvalBureau, referentiel:vReferentiel, audit:vAudit, suivi:vSuivi, synthese:vSynthese, catalogue:vCatalogue, messages:vMessages, echeances:vEcheances, atraiter:vAtraiter, consignes:vConsignes, rapports:vRapports, evaluations:vEvaluations, classement:vClassement, accueil:vAccueil, etudiants:vEtudiants, registre:vRegistre, cotisations:vCotisations, tshirts:vTshirts, aides:vAides, caisse:vCaisse, depots:vCaisse, pedagogie:vPedagogie, tutorat:vTutorat, notifications:vNotifs, admin:vAdmin, compte:vCompte}[v])();
   bind(v==="depots" ? "caisse" : v);
   if (v==="compte") bindCompte();
   if (v==="notifications") marquerLu();
   if (v==="accueil"){ $("#main").querySelectorAll("[data-jour-prog]").forEach(a => a.addEventListener("click", () => { S.pf.ref = a.dataset.jourProg; S.pf.vue = "semaine"; })); bindEvs($("#main")); bindGouvCommun(); bindDeleguesCommun(); bindActivite(); $("#main").querySelectorAll("[data-ego]").forEach(a => a.addEventListener("click", () => { S.sub.equipe = a.dataset.ego; })); }
-  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, echeances:bindEcheances, atraiter:bindAtraiter, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
+  ({programme:bindProgramme, equipe:bindEquipe, delegues:bindDelegues, taches:bindTaches, decisions:bindDecisions, reunions:bindReunions, organigramme:bindOrganigramme, espaces:bindEspaces, audit:bindAudit, suivi:bindSuivi, synthese:bindSynthese, catalogue:bindCatalogue, messages:bindMessages, echeances:bindEcheances, atraiter:bindAtraiter, consignes:bindConsignes, rapports:bindRapports, evaluations:bindEvaluations, classement:bindClassement}[v]||(()=>{}))();
   $("#main").querySelectorAll("[data-cons]").forEach(b => b.onclick = () => ficheConsigne(b.dataset.cons));
   if (!["suivi","synthese"].includes(v)){ $("#main").querySelectorAll("[data-rh]").forEach(b => b.onclick = e => { e.preventDefault(); ficheHebdo(b.dataset.rh); }); $("#main").querySelectorAll("[data-dos]").forEach(b => b.onclick = () => ficheDossier(b.dataset.dos)); $("#main").querySelectorAll("[data-syn]").forEach(b => b.onclick = () => ficheSynthese(b.dataset.syn)); }
   $("#main").querySelectorAll("[data-goto-sub]").forEach(a => a.addEventListener("click", () => { S.sub.synthese = a.dataset.gotoSub; }));
@@ -2197,6 +2202,11 @@ const ICO = (() => {
     pedagogie: s('<path d="m2 8 10-5 10 5-10 5z"/><path d="M6 10.5V16c2 2 10 2 12 0v-5.5"/>'),
     tutorat: s('<path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/>'),
     rapports: s('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 17v-3M12 17v-5M15 17v-2"/>'),
+    bureau: s('<circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.3c3 0 6 1.7 6 5.7"/>'),
+    mafiche: s('<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="9.5" r="2.5"/><path d="M7.5 17c.6-2.2 2.3-3.5 4.5-3.5s3.9 1.3 4.5 3.5"/>'),
+    espaces: s('<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>'),
+    evalbureau: s('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    referentiel: s('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>'),
     evaluations: s('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'),
     classement: s('<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>'),
     notifications: s('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
@@ -2229,19 +2239,19 @@ function initiales(n){ return String(n||"?").trim().split(/\s+/).slice(0,2).map(
 /* items : [{id, l, n}] ; principaux : identifiants à mettre dans la barre basse */
 /* ---------- Navigation institutionnelle (v27) : sept pôles, barre latérale, fil d'Ariane ---------- */
 const POLES = [
-  ["Pilotage", ["accueil","atraiter","programme","notifications"]],
-  ["Gouvernance", ["decisions","consignes","taches","reunions","organigramme","audit"]],
-  ["Rapports et performance", ["equipe","synthese","rapports","evaluations","classement"]],
-  ["CVPB Académie", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
-  ["Finances", ["etudiants","registre","cotisations","echeances","tshirts","caisse","depots"]],
+  ["Pilotage", ["accueil","atraiter","mafiche","espaces","programme","classement","notifications"]],
+  ["Présidence", ["decisions","consignes","evalbureau","evaluations","audit"]],
+  ["Secrétariat général", ["bureau","organigramme","reunions","taches","equipe","synthese","rapports","referentiel"]],
+  ["Gestion financière", ["etudiants","registre","cotisations","echeances","tshirts","caisse","depots"]],
+  ["Pôle académique", ["catalogue","pedagogie","suivi","delegues","aides","tutorat"]],
   ["Mon tutorat", ["t-accueil","t-hebdo","t-rapports","t-etudiants","t-delegues"]],
-  ["Communication", ["messages"]],
+  ["Pôle communication", ["messages"]],
   ["Administration", ["admin","compte"]]
 ];
 const TPOLE = {"t-accueil":"accueil","t-programme":"programme","t-notifs":"notifications","t-consignes":"consignes","t-taches":"taches","t-reunions":"reunions","t-organigramme":"organigramme","t-hebdo":"equipe","t-rapports":"equipe","t-nouveau":"equipe","t-etudiants":"suivi","t-delegues":"delegues","t-classement":"classement","t-compte":"compte"};
 const poleDe = id => (POLES.find(([,L])=>L.includes(id)) || POLES.find(([,L])=>L.includes(TPOLE[id]||id)) || ["Autres"])[0];
 /* v41 · Design Pulse : couleur et texte de chaque pôle (menu plein écran et carrousel de l'accueil) */
-const POLE_STYLE = {"Pilotage":["#820B89","#fff","#E08BE8"],"Gouvernance":["#3A0640","#fff","#C79BD2"],"Rapports et performance":["#FFC24D","#170F1D","#FFC24D"],"CVPB Académie":["#30A346","#fff","#6FD27F"],"Finances":["#E1FEFE","#170F1D","#E1FEFE"],"Mon tutorat":["#1f7a2e","#fff","#6FD27F"],"Communication":["#FF6B57","#170F1D","#FF9A8B"],"Administration":["#5E0664","#fff","#D6A0DC"],"Autres":["#5E5266","#fff","#CDBFD6"]};
+const POLE_STYLE = {"Pilotage":["#820B89","#fff","#E08BE8"],"Présidence":["#3A0640","#fff","#C79BD2"],"Secrétariat général":["#FFC24D","#170F1D","#FFC24D"],"Gestion financière":["#E1FEFE","#170F1D","#E1FEFE"],"Pôle académique":["#30A346","#fff","#6FD27F"],"Mon tutorat":["#1f7a2e","#fff","#6FD27F"],"Pôle communication":["#FF6B57","#170F1D","#FF9A8B"],"Administration":["#5E0664","#fff","#D6A0DC"],"Autres":["#5E5266","#fff","#CDBFD6"]};
 const poleCoul = p => (POLE_STYLE[p]||POLE_STYLE.Autres);
 function grouper(items){
   const G = POLES.map(([p])=>[p,[]]), autres = [];
@@ -2374,6 +2384,11 @@ async function ouvrirInterfaces(){
 
 /* ---------- Visite guidée ---------- */
 const AIDE_ECRANS = {
+  bureau:["Bureau général 2026-2027","L'architecture officielle du bureau : Présidence, Secrétariat général, Gestion financière et trois pôles. Touchez un nom pour lire sa mission et ses attributions."],
+  mafiche:["Ma fiche de poste","Vos missions, vos attributions, votre équipe et vos chiffres personnels : tâches, décisions et rapports à rendre."],
+  espaces:["Espaces des pôles","Un espace par composante : mission, équipe, indicateurs de suivi et accès rapides. Chaque responsable suit son domaine ; la Présidence et le Secrétariat voient tout."],
+  evalbureau:["Évaluation par composante","Les indicateurs de résultat de chaque composante, calculés en direct. Réservé à la Présidence, à la Vice-présidence et au Secrétariat général."],
+  referentiel:["Règles de fonctionnement","Les huit principes, la méthode de travail (programmation, exécution, rapports, évaluation) et la coordination entre les composantes."],
   accueil:["Tableau de bord","Vue d'ensemble de ce qui vous concerne : indicateurs clés, alertes à traiter, programme de la semaine et accès rapides. Chaque fonction voit les chiffres de son rôle."],
   programme:["Programme","Le calendrier de toute la communauté : séances de l'Académie, tutorat, activités de la communauté et réunions. Chacun programme ce qui relève de sa fonction ; une séance validée est annoncée aux étudiants dans CVPB Académie."],
   notifications:["Alertes et notifications","Tout ce qui s'est passé et tout ce qui attend une action, filtré selon votre rôle."],
@@ -4502,24 +4517,32 @@ function decisionNotes(code, act){
    décisions de la présidence, tâches, réunions, journal d'audit.
    ===================================================================== */
 const COMMISSIONS = [
-  ["FORMATION","Formation, Projets et Accompagnement Académique — CVPB Académie"],
-  ["COMMUNICATION","Communication"],
-  ["CAISSE","Caisse et Encadrement Financier"],
-  ["TUTORAT","Tutorat"],
-  ["LOGISTIQUE","Organisation et Logistique"],
-  ["SOCIAL","Affaires Sociales"]
+  ["FORMATION","Pôle Développement académique, Formation et Accompagnement — CVPB Académie"],
+  ["COMMUNICATION","Pôle Communication, Information et Mobilisation"],
+  ["CAISSE","Gestion financière"],
+  ["TUTORAT","Tutorat (pôle académique)"],
+  ["VIE","Pôle Vie communautaire, Événementiel et Activités sportives"],
+  ["LOGISTIQUE","Organisation et Logistique (ancienne commission)"],
+  ["SOCIAL","Affaires Sociales (ancienne commission)"]
 ];
 const comNom = c => c ? ((COMMISSIONS.find(x=>x[0]===c)||[])[1] || c) : "Bureau";
-const comCourt = c => c ? comNom(c).split(" — ")[0].replace("Formation, Projets et Accompagnement Académique","Formation") : "Bureau";
+const comCourt = c => c ? comNom(c).split(" — ")[0].replace("Pôle Développement académique, Formation et Accompagnement","Pôle académique").replace("Pôle Communication, Information et Mobilisation","Communication").replace("Pôle Vie communautaire, Événementiel et Activités sportives","Vie communautaire") : "Bureau";
 /* Fonctions de l'organigramme et rôle qu'elles confèrent dans l'application */
 const FONCTIONS = {
   PRESIDENT:{t:"Président", r:"president", rang:1, bureau:true},
   VICE_PRESIDENT:{t:"Vice-président", r:"vicepresident", rang:2, bureau:true},
-  SG1:{t:"Secrétaire général 1 — Coordination générale", r:"secretaire", rang:3, bureau:true},
-  SG2:{t:"Secrétaire général 2 — Supervision et suivi", r:"secretaire", rang:4, bureau:true},
-  SG3:{t:"Secrétaire général 3 — Opérations et vie communautaire", r:"secretaire", rang:5, bureau:true},
+  SG1:{t:"Secrétaire général", r:"secretaire", rang:3, bureau:true},
+  SG2:{t:"Secrétaire général adjoint — coordination et suivi", r:"secretaire", rang:4, bureau:true},
+  SG3:{t:"Secrétaire général adjoint 2 — suivi documentaire", r:"secretaire", rang:5, bureau:true},
+  TRESORIER:{t:"Responsable de la trésorerie et de la gestion financière", r:"caisse", rang:6, bureau:true},
+  RESP_COTIS:{t:"Responsable des cotisations et des recettes", r:"encaissement", rang:7, bureau:true},
   RESP_SUIVI:{t:"Responsable Suivi et Accompagnement", r:"accompagnement", rang:8, bureau:true},
   RESP_COM:{t:"Responsable", resp:true, rang:10},
+  ADJ:{t:"Adjoint(e) de pôle", r:"membre", rang:12},
+  SPEC_PROG:{t:"Responsable de la formation Programmation et Développement", r:"pedagogie", rang:14},
+  SPEC_RES:{t:"Responsable de la formation Réseaux, Sécurité et Infrastructure", r:"pedagogie", rang:15},
+  SPEC_COM:{t:"Responsable de la formation Communication et Marketing", r:"pedagogie", rang:16},
+  SPEC_COORD:{t:"Responsable Organisation et Coordination pédagogique", r:"pedagogie", rang:17},
   ENCADREMENT:{t:"Encadrement", r:"membre", rang:20},
   MEMBRE:{t:"Membre d'équipe", r:"membre", rang:21},
   FORMATEUR:{t:"Formateur de l'Académie", r:"pedagogie", rang:30},
@@ -4529,16 +4552,7 @@ const FONCTIONS = {
 const roleDeFonction = f => f.code==="RESP_COM" ? ({FORMATION:"formation", TUTORAT:"tuteurs", CAISSE:"caisse"}[f.com] || "responsable") : FONCTIONS[f.code]?.r;
 const titreFonction = f => (FONCTIONS[f.code]?.t || f.code) + (f.code==="RESP_COM" && f.com==="TUTORAT" ? " des Tuteurs" : "") + (f.com && !FONCTIONS[f.code]?.bureau ? " — " + comCourt(f.com) : "");
 /* Organigramme transmis dans le cahier des charges (noms à confirmer avant l'ouverture des comptes) */
-const ORGA_CDC = [
-  ["Zak","PRESIDENT",null],["Kossonou Abo Henaï","VICE_PRESIDENT",null],
-  ["KONAN Jean Nathanaël","SG1",null],["Koadoha Koffi Jonathan","SG2",null],["Ko Nadre Evan","SG3",null],
-  ["KOFFI Boris","RESP_COM","FORMATION"],["Kadjo Christ","MEMBRE","FORMATION"],["Bilé Yann Eddy","MEMBRE","FORMATION"],
-  ["OUEDRAOGO Ibrahim","RESP_COM","COMMUNICATION"],["KONAN Candy","MEMBRE","COMMUNICATION"],["Yao Adjoua","MEMBRE","COMMUNICATION"],["N'Zi Yao Emmanuel","MEMBRE","COMMUNICATION"],
-  ["Gaëlle Alingué","RESP_COM","CAISSE"],["Sebré Hanifa","ENCADREMENT","CAISSE"],
-  ["Dadzie Crédot","RESP_COM","TUTORAT"],["Yamyaogo Inoussa","RESP_COM","TUTORAT"],
-  ["Boli Bi Junior","RESP_COM","LOGISTIQUE"],["OUATTARA Abdoul Aziz","RESP_COM","LOGISTIQUE"],
-  ["Assandé Anne","RESP_COM","SOCIAL"],["Sylla Salimata","RESP_COM","SOCIAL"],["Koné Ramatoulaye","RESP_COM","SOCIAL"]
-];
+
 
 /* ---- Droits cumulés (tous les rôles de la personne, comme les règles du serveur) ---- */
 const tousMesRoles = () => { const c = compte(); if (!c) return []; return presidence() ? ["president"] : rolesDe(c); };
@@ -4570,15 +4584,13 @@ function vOrganigramme(){
   const bureau = regrouper(L.filter(x=>FONCTIONS[x.code]?.bureau));
   let cdc = "";
   if (presidence()){
-    const noms = new Map(Object.entries(S.comptes).map(([em,c])=>[normNom(c.nom), em]));
-    noms.set(normNom("Zak"), S.email);
-    const restants = ORGA_CDC.map((x,i)=>[...x,i]).filter(([n])=>!noms.has(normNom(n)));
+    const restants = ORGA_CDC.map((x,i)=>[...x,i]).filter(([n,code])=>code!=="PRESIDENT" && !compteDe(n));
     /* Comptes en double : même nom sous deux adresses différentes */
     const parNom = {}; for (const [em,c] of Object.entries(S.comptes)) (parNom[normNom(c.nom)] ||= []).push(em);
     const doubles = Object.values(parNom).filter(v=>v.length>1);
     cdc = (doubles.length ? `<div class="banner"><b>Comptes en double possibles</b> : ${doubles.map(v=>esc(v.map(em=>`${S.comptes[em].nom} (${em})`).join(" = "))).join(" · ")}. Gardez une seule adresse par personne et suspendez l'autre dans Administration › Comptes.</div>` : "")
       + (restants.length ? `<details class="card" open><summary><b>Comptes à ouvrir</b> · ${ORGA_CDC.length-restants.length}/${ORGA_CDC.length} déjà ouverts</summary>
-      <p class="small muted">Noms repris du cahier des charges 2026-2027, à confirmer. Touchez « Ouvrir » pour créer le compte avec sa fonction : il ne reste qu'à saisir l'adresse UVCI. Si la personne a déjà un compte sous un autre nom, ajoutez-lui plutôt la fonction depuis Administration › Comptes.</p>
+      <p class="small muted">Noms repris du document de restructuration du bureau général 2026-2027. Touchez « Ouvrir » pour créer le compte avec sa fonction : il ne reste qu'à saisir l'adresse UVCI. Si la personne a déjà un compte sous un autre nom, ajoutez-lui plutôt la fonction depuis Administration › Comptes.</p>
       ${restants.map(([n,code,com,i])=>`<div class="prow"><span><b>${esc(n)}</b><br><span class="small muted">${esc(titreFonction({code,com}))}</span></span><button class="btn sm" data-orga="${i}">Ouvrir</button></div>`).join("")}</details>` : "");
   }
   return `<div class="spread"><div><h2>Organigramme ${esc(P().annee||"")}</h2><p class="small muted">Fonctions actives. Une personne peut cumuler plusieurs fonctions avec un seul compte.</p></div></div>
@@ -4589,6 +4601,271 @@ function vOrganigramme(){
 function bindOrganigramme(){
   $("#main").querySelectorAll("[data-orga]").forEach(b => b.onclick = () => { const [nom, code, com] = ORGA_CDC[Number(b.dataset.orga)]; formCompte(null, {nom, fonctions:[{code, com}]}); });
 }
+
+/* =====================================================================
+   v43 · Restructuration du bureau général 2026-2027
+   Source : « Document de restructuration organisationnelle et de fonctionnement du bureau général »
+   (daté du 20 décembre 2026, en attente de validation par le bureau). Contenu institutionnel repris tel quel ;
+   les indicateurs affichés sont calculés à partir des données de l'application, rien n'est inventé.
+   ===================================================================== */
+const COMPOSANTES = [
+  {id:"PRESIDENCE", nom:"Présidence", court:"Présidence", com:null, coul:["#3A0640","#fff","#C79BD2"],
+   mission:"Organe de direction du bureau général : définit les orientations, supervise les activités et assure la cohérence de l'action communautaire.",
+   indic:"Réalisation des objectifs généraux et suivi des décisions"},
+  {id:"SECRETARIAT", nom:"Secrétariat général", court:"Secrétariat", com:null, coul:["#FFC24D","#170F1D","#FFC24D"],
+   mission:"Centre de coordination administrative : circulation de l'information, conservation des documents, suivi des décisions et traçabilité des activités.",
+   indic:"Qualité des rapports, suivi administratif et respect des échéances"},
+  {id:"FINANCE", nom:"Gestion financière", court:"Finances", com:"CAISSE", coul:["#E1FEFE","#170F1D","#E1FEFE"],
+   mission:"Administration rigoureuse des ressources de la communauté, par deux fonctions complémentaires mais distinctes : la collecte et la trésorerie.",
+   indic:"Traçabilité des recettes, dépenses et cotisations",
+   fonctionnement:["La collecte des recettes et la gestion de la trésorerie doivent être distinctes.","Chaque somme collectée doit être enregistrée, justifiée et transmise selon une procédure définie.","Les dépenses doivent être autorisées par les personnes compétentes et accompagnées de justificatifs.","Un état financier périodique doit permettre au Président et au bureau de connaître la situation réelle des ressources.","La transparence financière est une responsabilité collective, et non uniquement celle des deux responsables financiers."]},
+  {id:"ACADEMIQUE", nom:"Pôle Développement académique, Formation et Accompagnement", court:"Pôle académique", com:"FORMATION", coul:["#30A346","#fff","#6FD27F"],
+   mission:"Accompagner les étudiants dans leur réussite universitaire et développer leurs compétences académiques, numériques et professionnelles. Axe prioritaire de la communauté ; la CVPB Académie en est le dispositif de formation complémentaire.",
+   indic:"Formations réalisées, participation et progression des apprenants",
+   fonctionnement:["Identification des besoins des étudiants.","Élaboration des programmes pédagogiques.","Planification des séances.","Communication et mobilisation des apprenants.","Exécution des formations.","Évaluation des résultats.","Production des bilans."]},
+  {id:"VIE", nom:"Pôle Vie communautaire, Événementiel et Activités sportives", court:"Pôle vie communautaire", com:"VIE", coul:["#E08BE8","#170F1D","#E08BE8"],
+   mission:"Renforcer la cohésion, l'intégration, la solidarité et la participation des étudiants à la vie communautaire, au-delà des activités académiques.",
+   indic:"Activités réalisées et participation des membres",
+   fonctionnement:["Journées d'intégration.","Rencontres communautaires.","Sorties et activités de détente.","Compétitions et activités sportives.","Journées culturelles.","Activités de solidarité.","Initiatives favorisant la cohésion entre les promotions."]},
+  {id:"COMMUNICATION", nom:"Pôle Communication, Information et Mobilisation", court:"Pôle communication", com:"COMMUNICATION", coul:["#FF6B57","#170F1D","#FF9A8B"],
+   mission:"Assurer la communication institutionnelle, la diffusion des informations et la mobilisation des membres. Principal canal de communication entre le bureau et la communauté.",
+   indic:"Publications, campagnes et mobilisation des étudiants",
+   fonctionnement:["Communication institutionnelle : annonces officielles, informations administratives et décisions du bureau.","Communication visuelle : affiches, visuels, photographies et autres supports.","Communication numérique : gestion des canaux de diffusion et publication des contenus.","Mobilisation : sensibilisation, participation et engagement des membres."]}
+];
+const compDe = id => COMPOSANTES.find(c=>c.id===id);
+const ROSTER = [
+  {nom:"OUEDRAOGO Zakaria", code:"PRESIDENT", comp:"PRESIDENCE", titre:"Président",
+   mission:"Assurer la direction générale de la CVPB, définir les orientations stratégiques et veiller à la réalisation des objectifs de la communauté.",
+   attrib:["Définir la vision et les priorités de la communauté.","Élaborer les grandes orientations de l'année académique.","Superviser le fonctionnement du bureau général.","Coordonner les relations entre les différentes composantes.","Présider les réunions du bureau.","Valider les programmes d'activités et les grandes initiatives.","Représenter la CVPB auprès des partenaires et des institutions.","Veiller au respect des décisions et des principes de fonctionnement.","Arbitrer les difficultés relevant de ses compétences.","Évaluer les performances des différents responsables.","Présenter les bilans généraux de la communauté."],
+   note:"Il veille à la direction et à la cohérence générale ; il ne se substitue pas systématiquement aux responsables dans l'exécution de leurs missions."},
+  {nom:"KOSSONOU Henaï", code:"VICE_PRESIDENT", comp:"PRESIDENCE", titre:"Vice-président",
+   mission:"Assister le Président dans la direction de la communauté et contribuer au suivi des activités du bureau.",
+   attrib:["Assister le Président dans ses responsabilités.","Participer à la mise en œuvre des orientations stratégiques.","Suivre l'avancement des activités prioritaires.","Accompagner les responsables dans la résolution des difficultés.","Participer aux réunions de coordination.","Contribuer à l'évaluation des résultats.","Assurer la continuité de la direction en cas d'absence ou d'empêchement du Président, conformément aux règles internes.","Exécuter les missions confiées par le Président."]},
+  {nom:"KONAN Jean Nathanaël", code:"SG1", comp:"SECRETARIAT", titre:"Secrétaire général",
+   mission:"Assurer la gestion administrative et documentaire de la communauté. Principal garant de la mémoire administrative.",
+   attrib:["Organiser les réunions du bureau.","Préparer et transmettre les convocations.","Rédiger les comptes rendus et procès-verbaux.","Centraliser les rapports des responsables.","Assurer le suivi administratif des décisions.","Gérer les correspondances officielles.","Organiser et archiver les documents de la communauté.","Préparer les rapports généraux d'activités.","Assurer la circulation des informations entre les différents organes.","Veiller à la régularité du fonctionnement administratif."]},
+  {nom:"Koudoha Koffi Jonathan", code:"SG2", comp:"SECRETARIAT", titre:"Secrétaire général adjoint — coordination et suivi",
+   mission:"Assurer la coordination opérationnelle et contribuer au suivi de l'exécution des décisions du bureau.",
+   attrib:["Assister le Secrétaire général dans ses fonctions.","Suivre l'exécution des décisions prises en réunion.","Faciliter la coordination entre les responsables de pôles.","Collecter les informations relatives à l'avancement des activités.","Veiller au respect des échéances fixées.","Identifier les difficultés opérationnelles et les transmettre aux responsables concernés.","Participer à la préparation des réunions de coordination.","Assurer le suivi des recommandations du bureau."]},
+  {nom:"KO NADRÉ Evan", code:"SG3", comp:"SECRETARIAT", titre:"Secrétaire général adjoint 2 — suivi documentaire",
+   mission:"Renforcer le suivi administratif, la gestion documentaire et l'organisation interne du Secrétariat général.",
+   attrib:["Assister le Secrétaire général dans la gestion des documents.","Participer à la préparation des réunions.","Assurer le suivi des rapports transmis par les différents pôles.","Organiser le classement et l'archivage des documents.","Tenir à jour les tableaux de suivi administratif.","Suivre les échéances et les engagements administratifs.","Participer à la rédaction des comptes rendus.","Contribuer à la préparation des bilans périodiques."]},
+  {nom:"ALINGUÉ Yah Gaël", code:"TRESORIER", comp:"FINANCE", titre:"Responsable de la trésorerie et de la gestion financière",
+   mission:"Assurer la gestion, la conservation et le suivi des ressources financières de la CVPB.",
+   attrib:["Tenir le registre des recettes et des dépenses.","Assurer la conservation des fonds de la communauté.","Effectuer les dépenses préalablement autorisées.","Conserver les justificatifs des opérations.","Produire des situations financières périodiques.","Participer à l'élaboration du budget.","Suivre les disponibilités financières.","Signaler les difficultés de trésorerie.","Présenter les bilans financiers au bureau."]},
+  {nom:"SEBRÉ Hanifa", code:"RESP_COTIS", comp:"FINANCE", titre:"Responsable des cotisations et des recettes",
+   mission:"Assurer le suivi des cotisations et des différentes recettes de la communauté.",
+   attrib:["Organiser la collecte des cotisations.","Enregistrer les paiements des membres.","Tenir à jour le registre des cotisations.","Confirmer les paiements effectués.","Suivre les contributions attendues.","Signaler les retards et les difficultés de collecte.","Transmettre les fonds collectés au responsable de la trésorerie.","Fournir les justificatifs et les états de collecte."]},
+  {nom:"Boua Moïse", code:"RESP_COM", comp:"ACADEMIQUE", titre:"Responsable du pôle et de la CVPB Académie",
+   mission:"Assurer la coordination générale du pôle et la direction opérationnelle de la CVPB Académie.",
+   attrib:["Élaborer les programmes de formation.","Coordonner les responsables des spécialités.","Identifier les besoins des apprenants.","Superviser les activités pédagogiques.","Organiser le suivi des inscriptions et des présences.","Veiller à la qualité des formations.","Évaluer les résultats des apprenants.","Coordonner les formateurs et les tuteurs mobilisés.","Produire les rapports d'activités pédagogiques."]},
+  {nom:"Kadio Christ", code:"SPEC_PROG", comp:"ACADEMIQUE", titre:"Responsable de la formation Programmation et Développement",
+   attrib:["Organiser les formations en algorithmique et programmation.","Préparer les exercices et les travaux pratiques.","Accompagner les apprenants dans leurs projets informatiques.","Proposer des modules adaptés aux différents niveaux.","Participer à l'évaluation des acquis."]},
+  {nom:"Yann Edy", code:"SPEC_RES", comp:"ACADEMIQUE", titre:"Responsable de la formation Réseaux, Sécurité et Infrastructure",
+   attrib:["Organiser les formations en réseaux informatiques.","Développer les activités liées à la sécurité informatique.","Préparer les ateliers pratiques.","Identifier les besoins en ressources techniques.","Accompagner les apprenants dans leurs projets techniques."]},
+  {nom:"Ulrich Gaël", code:"SPEC_COM", comp:"ACADEMIQUE", titre:"Responsable de la formation Communication et Marketing",
+   attrib:["Proposer les modules de formation en communication et marketing.","Organiser les activités pédagogiques relevant de sa spécialité.","Accompagner les apprenants dans les projets de communication.","Participer à la réalisation de travaux pratiques.","Contribuer à la valorisation des productions des apprenants."]},
+  {nom:"Credoh", code:"SPEC_COORD", comp:"ACADEMIQUE", titre:"Responsable Organisation et Coordination pédagogique",
+   attrib:["Planifier les séances de formation.","Organiser les interventions des formateurs.","Veiller à la disponibilité des salles et du matériel.","Assurer le suivi des présences.","Veiller au respect du calendrier pédagogique.","Préparer les comptes rendus organisationnels.","Signaler les difficultés liées à l'organisation des formations."]},
+  {nom:"Ettingue Marie Job", code:"RESP_COM", comp:"VIE", titre:"Responsable du pôle",
+   attrib:["Élaborer le programme annuel des activités communautaires.","Proposer le calendrier des événements.","Coordonner les activités culturelles, sportives et récréatives.","Organiser les journées d'intégration et de rencontre.","Superviser la préparation logistique des événements.","Répartir les tâches entre les membres de son équipe.","Produire les bilans des activités réalisées."]},
+  {nom:"DIOMANDE Soraya", code:"ADJ", comp:"VIE", titre:"Adjointe 1",
+   attrib:["Assister la responsable dans l'organisation des activités.","Participer à la préparation logistique des événements.","Contribuer à la mobilisation des participants.","Suivre les tâches qui lui sont confiées.","Participer à l'évaluation des activités."]},
+  {nom:"Wotoh Jemima", code:"ADJ", comp:"VIE", titre:"Adjointe 2",
+   attrib:["Participer à la planification des activités.","Contribuer à l'organisation des rencontres communautaires.","Assurer le suivi de certaines tâches logistiques.","Participer à la mobilisation des membres.","Contribuer à la production des comptes rendus."]},
+  {nom:"OUEDRAOGO Ibrahim", code:"RESP_COM", comp:"COMMUNICATION", titre:"Responsable du pôle",
+   attrib:["Élaborer le plan de communication de la communauté.","Définir le calendrier éditorial.","Superviser les publications officielles.","Coordonner la production des supports de communication.","Veiller au respect de l'identité visuelle de la CVPB.","Organiser la couverture médiatique des événements.","Coordonner les actions de mobilisation.","Suivre les résultats des campagnes de communication.","Présenter les bilans au bureau général."]},
+  {nom:"KONAN Akissi Candy", code:"ADJ", comp:"COMMUNICATION", titre:"Adjointe 1",
+   attrib:["Assister le responsable dans la coordination des activités.","Participer à la rédaction et à la diffusion des informations.","Contribuer à la gestion des canaux de communication.","Participer à la préparation des campagnes.","Assurer le suivi des tâches confiées."]},
+  {nom:"N'zi Yao Emmanuel", code:"ADJ", comp:"COMMUNICATION", titre:"Adjoint 2",
+   attrib:["Participer à la production des contenus de communication.","Contribuer à la couverture des activités.","Participer à la diffusion des annonces.","Assurer le suivi des publications.","Contribuer à la mobilisation des membres."]},
+  {nom:"Yao Adjoua Félicité Emmanuel", code:"ADJ", comp:"COMMUNICATION", titre:"Adjointe 3",
+   attrib:["Participer à la préparation des supports de communication.","Contribuer à la valorisation des activités.","Participer à la gestion des informations communautaires.","Assurer le suivi de certaines campagnes.","Participer à la mobilisation des étudiants."]}
+];
+const COLLAB = [
+  ["Pôle académique ↔ Pôle communication","Le pôle académique identifie les besoins de formation et propose les activités ; le pôle communication assure la promotion, la diffusion des informations et la mobilisation des participants."],
+  ["Pôle vie communautaire ↔ Pôle communication","Le pôle événementiel prépare et organise les activités ; le pôle communication assure leur valorisation avant, pendant et après leur réalisation."],
+  ["Secrétariat général ↔ Pôles","Les responsables transmettent leurs programmes et leurs rapports au Secrétariat général, qui centralise les informations et facilite le suivi administratif."],
+  ["Présidence ↔ Responsables","Les responsables présentent leurs programmes à la direction, rendent compte de leurs activités et signalent les difficultés nécessitant une décision. La Présidence supervise et veille à la cohérence des actions."]
+];
+const PRINCIPES = [
+  ["Responsabilité","Chaque membre assume pleinement les missions qui lui sont confiées."],
+  ["Discipline","Les engagements, les horaires et les délais sont respectés."],
+  ["Collaboration","Les membres travaillent dans un esprit d'entraide et de complémentarité."],
+  ["Transparence","Les décisions, les activités et les opérations financières sont traçables."],
+  ["Redevabilité","Chaque responsable est en mesure de rendre compte de son travail."],
+  ["Respect de la hiérarchie","Les responsabilités sont exercées dans le respect de l'organisation définie."],
+  ["Initiative","Chaque membre est encouragé à proposer des idées et des solutions."],
+  ["Engagement communautaire","Les responsabilités servent l'intérêt collectif et les objectifs de la CVPB."]
+];
+const ATTENTES = ["Prendre connaissance de ses attributions.","Participer aux réunions de travail.","Respecter les décisions prises.","Exécuter les tâches confiées.","Informer son responsable en cas de difficulté.","Collaborer avec les autres membres.","Participer à l'évaluation des activités.","Contribuer à l'amélioration continue de la communauté."];
+const CYCLE = [
+  ["Programmation","Au début de chaque période, les responsables proposent les activités en précisant l'objectif, les résultats attendus, les personnes responsables, les moyens nécessaires et le calendrier."],
+  ["Exécution","Chaque responsable organise son équipe et veille à l'exécution des tâches ; les difficultés importantes sont signalées rapidement à la coordination."],
+  ["Rapports","Chaque responsable transmet régulièrement : activités réalisées, résultats obtenus, difficultés rencontrées, besoins identifiés, activités programmées pour la période suivante."],
+  ["Évaluation","L'évaluation porte sur les résultats concrets et non uniquement sur le nombre de réunions organisées."]
+];
+
+/* Rapprochement tolérant entre un nom de compte et un nom du référentiel (ordre, accents, fautes de frappe d'une lettre) */
+const _tok = n => normNom(n).split(/[^a-z0-9]+/).filter(x=>x.length>1);
+const _lev1 = (a,b) => { if (a===b) return true; if (Math.abs(a.length-b.length)>1) return false; let i=0,j=0,d=0; while(i<a.length && j<b.length){ if (a[i]===b[j]){i++;j++;continue;} if (++d>1) return false; if (a.length>b.length) i++; else if (a.length<b.length) j++; else {i++;j++;} } return d + (a.length-i) + (b.length-j) <= 1; };
+const _tokEq = (a,b) => a===b || (a.length>=4 && b.length>=4 && (_lev1(a,b) || a.startsWith(b) || b.startsWith(a)));
+function memeNom(a, b){
+  const A = _tok(a), B = _tok(b); if (!A.length || !B.length) return false;
+  const [p, g] = A.length<=B.length ? [A,B] : [B,A];
+  const com = p.filter(t=>g.some(u=>_tokEq(t,u))).length;
+  return p.length===1 ? com===1 && g.length<=3 : com>=2;
+}
+const compteDe = nom => Object.entries(S.comptes||{}).filter(([,c])=>c.actif!==false).map(([em,c])=>({em,...c})).find(c=>memeNom(c.nom, nom));
+const compteDeR = r => r.code==="PRESIDENT" ? (Object.entries(S.comptes||{}).map(([em,c])=>({em,...c})).find(c=>c.role==="president" && c.actif!==false) || compteDe(r.nom)) : compteDe(r.nom);
+const maFicheRoster = () => { const c = compte(); if (!c) return []; if (presidence()) return ROSTER.filter(r=>r.code==="PRESIDENT"); return ROSTER.filter(r=>memeNom(c.nom, r.nom)); };
+const mesComposantes = () => { const ids = new Set(maFicheRoster().map(r=>r.comp)); const coms = [...mesComs(), ...(compte()?.fonctions||[]).map(f=>f.com).filter(Boolean)]; COMPOSANTES.forEach(c=>{ if (c.com && coms.includes(c.com)) ids.add(c.id); }); if (aRole("secretaire")) ids.add("SECRETARIAT"); if (aRole("vicepresident")) ids.add("PRESIDENCE"); if (presidence()) ids.add("PRESIDENCE"); if (aRole("caisse","encaissement","tresorerie")) ids.add("FINANCE"); return [...ids]; };
+const voitToutBureau = () => presidence() || gouvSup();
+
+/* Indicateurs calculés pour une composante : [libellé, valeur, classe] */
+function indicateursComposante(id){
+  const c = compDe(id), L = [], t0 = today();
+  const T = c.com ? S.taches.filter(t=>t.commission===c.com) : S.taches;
+  const ouv = T.filter(t=>TACHE_OUV.includes(t.statut)), ret = ouv.filter(t=>t.echeance && t.echeance<t0), fait = T.filter(t=>t.statut==="Terminée");
+  const tachesL = () => [["Tâches en cours", ouv.length, ""], ["Tâches en retard", ret.length, ret.length?"bad":"ok"], ["Tâches terminées", fait.length, "ok"]];
+  if (id==="PRESIDENCE"){
+    const D = S.decisions.filter(d=>d.statut!=="Brouillon" && d.statut!=="Annulée"), ex = D.filter(d=>d.statut==="Exécutée"), rt = D.filter(decRetard);
+    L.push(["Décisions émises", D.length, ""], ["Décisions exécutées", ex.length, "ok"], ["Décisions en retard", rt.length, rt.length?"bad":"ok"], ["Taux d'exécution", D.length ? Math.round(100*ex.length/D.length)+" %" : "—", ""]);
+    const cs = S.consignes||[]; if (cs.length) L.push(["Consignes émises", cs.length, ""]);
+  } else if (id==="SECRETARIAT"){
+    const R = S.reunions.filter(r=>r.statut!=="Annulée"), pass = R.filter(r=>String(r.debut)<t0), sansCR = pass.filter(r=>!r.compteRendu);
+    const RA = S.rapportsActivite||[];
+    L.push(["Réunions passées", pass.length, ""], ["Sans compte rendu", sansCR.length, sansCR.length?"warn":"ok"], ["Rapports d'activité reçus", RA.filter(r=>r.statut!=="À compléter").length, ""], ["Rapports à compléter", RA.filter(r=>r.statut==="À compléter").length + (activitesPassees().filter(e=>!raDe(e.id)).length), ""], ...tachesL());
+  } else if (id==="FINANCE"){
+    if (!can("fin.voir")) return [["Données financières", "Accès réservé", "mute"]];
+    const C = S.C, K = C?.caisse || {}, actifs = S.etudiants.filter(s=>s.statut!=="Inactif"), retard = C ? actifs.filter(s=>C.etu[s.matricule]?.arriere>0) : [];
+    const sj = S.operations.filter(o=>valide(o) && o.type==="Sortie" && !o.justificatif);
+    L.push(["Encaissé (registre)", F(C?.totalEncaisse||0)+" F", ""], ["Disponible en caisse", F(K.dispo ?? K.solde ?? 0)+" F", ""], ["Étudiants en retard de cotisation", `${retard.length} / ${actifs.length}`, retard.length?"warn":"ok"], ["Cotisations à jour", actifs.length ? Math.round(100*(actifs.length-retard.length)/actifs.length)+" %" : "—", ""], ["Sorties sans justificatif", sj.length, sj.length?"bad":"ok"]);
+  } else if (id==="ACADEMIQUE"){
+    const P = S.programme.filter(e=>["academie","tutorat"].includes(e.type) && e.statut!=="Annulée"), tenues = P.filter(e=>e.statut==="Tenue");
+    const tt = S.T?.tauxRecents;
+    L.push(["Séances tenues (académie et tutorat)", tenues.length, "ok"], ["Séances programmées à venir", P.filter(e=>e.date>=t0 && e.statut!=="Tenue").length, ""]);
+    if (S.T) L.push(["Présence aux séances de tutorat (30 j)", tt==null?"—":Math.round(tt*100)+" %", ""], ["Demandes d'intervention des tuteurs", S.T.aTraiter?.length||0, (S.T.aTraiter?.length)?"warn":"ok"]);
+    L.push(...tachesL());
+  } else if (id==="VIE"){
+    const P = S.programme.filter(e=>e.type==="communaute" && e.statut!=="Annulée");
+    L.push(["Activités réalisées", P.filter(e=>e.statut==="Tenue").length, "ok"], ["Activités à venir", P.filter(e=>e.date>=t0 && e.statut!=="Tenue").length, ""], ["Bilans d'activité à rédiger", mesRAaFaire().length, ""], ...tachesL());
+  } else if (id==="COMMUNICATION"){
+    L.push(["Publications et campagnes", "Non suivi ici", "mute"], ...tachesL());
+  }
+  return L;
+}
+const peutVoirStats = id => voitToutBureau() || mesComposantes().includes(id);
+
+/* ---------------------------- Écran : Bureau général ---------------------------- */
+
+/* v43 · Annexe « Place et missions des délégués » 2026-2027 (texte fourni par la Présidence) */
+const DELEGUES_GUIDE = {
+  role:"Les délégués sont un relais de proximité entre les étudiants de leur promotion ou de leur groupe et le bureau général. Ils ne sont pas automatiquement membres du bureau général et ne remplacent ni les responsables de pôles ni le Secrétariat général. Leur rôle est principalement représentatif, informatif et mobilisateur.",
+  missions:[["Relayer les informations","Transmettre fidèlement aux étudiants les annonces, calendriers, décisions et informations officielles communiqués par le bureau ou les responsables habilités."],["Faire remonter les préoccupations","Recueillir les difficultés, questions, besoins et propositions des étudiants, puis les transmettre au responsable ou au service compétent."],["Favoriser la mobilisation","Encourager la participation aux formations, séances d'accompagnement, réunions, événements et initiatives de la CVPB."],["Faciliter l'intégration","Aider les nouveaux étudiants à comprendre le fonctionnement de la communauté et à identifier les personnes ou services pouvant les accompagner."],["Contribuer au suivi","Signaler les difficultés récurrentes, les besoins d'accompagnement et les retours des étudiants, sans se substituer aux équipes chargées de les traiter."]],
+  relations:[["Secrétariat général","Les délégués transmettent les informations générales, les préoccupations collectives et les remontées nécessitant un suivi administratif. Le Secrétariat général les oriente vers le bon interlocuteur."],["Pôle Développement académique","Ils signalent les difficultés rencontrées dans les cours, les besoins de tutorat, les demandes de séances d'explication et les besoins de formation. Ils relaient les informations pédagogiques validées."],["Pôle Vie communautaire","Ils contribuent à la mobilisation pour les rencontres, sorties, activités sportives et événements favorisant la cohésion."],["Pôle Communication","Ils relaient les publications officielles et signalent les informations utiles à diffuser. Ils ne modifient pas les annonces officielles et ne publient pas au nom de la CVPB sans autorisation."]],
+  limites:["Ne prend pas de décision au nom du bureau général et ne s'engage pas financièrement au nom de la CVPB.","Ne promet pas une solution, une aide ou une décision qui n'a pas été confirmée par le responsable compétent.","Transmet les informations sans les déformer et distingue les faits, les demandes et les opinions personnelles.","Respecte la confidentialité des situations individuelles et ne diffuse pas publiquement des informations personnelles.","Adopte une attitude respectueuse, impartiale et disponible envers les étudiants qu'il représente.","Informe le bureau lorsqu'une difficulté dépasse son rôle ou nécessite une intervention particulière."],
+  engagement:"Le mandat de délégué suppose de la disponibilité, de l'écoute, de la régularité et un sens de la responsabilité. Le délégué est un relais fiable : il transmet les informations reçues, fait remonter les besoins et contribue à rapprocher les étudiants de la communauté."
+};
+const guideDelegueHtml = () => { const g = DELEGUES_GUIDE; return `
+  <div class="card"><h3>Place des délégués</h3><p class="small">${esc(g.role)}</p></div>
+  <div class="card"><h3>Cinq missions</h3>${g.missions.map(([k,v],i)=>`<p class="cy"><span class="cy-n">${i+1}</span><span><b>${esc(k)}.</b> ${esc(v)}</span></p>`).join("")}</div>
+  <div class="card"><h3>Avec qui travaille le délégué</h3>${g.relations.map(([k,v])=>`<p><b>${esc(k)}</b><br><span class="small muted">${esc(v)}</span></p>`).join("")}</div>
+  <div class="card"><h3>Limites et règles de conduite</h3><ul class="mb-a">${g.limites.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+  <div class="card"><h3>Engagement attendu</h3><p class="small">${esc(g.engagement)}</p></div>`; };
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-goguide]")) S.sub.delegues = "guide"; }, true);
+const REMONTEE_CH = [["groupe","Promotion ou groupe concerné","text"],["nature","Nature de la difficulté ou de la demande","area"],["nombre","Nombre approximatif d'étudiants concernés (si connu)","text"],["faits","Faits observés et démarches déjà entreprises","area"],["urgence","Urgence éventuelle et interlocuteur sollicité","text"]];
+const remonteeHtml = () => `<div class="card"><h3>Préparer une remontée d'information</h3>
+  <p class="small muted">Remplissez les cinq points, puis copiez le message et envoyez-le directement au responsable compétent. Rien n'est enregistré ici. Une situation individuelle sensible ne doit jamais aller dans un groupe public.</p>
+  ${REMONTEE_CH.map(([k,l,t])=>`<label class="f" for="rm_${k}">${esc(l)}${t==="area"?`<textarea id="rm_${k}" rows="3" maxlength="600"></textarea>`:`<input id="rm_${k}" type="text" maxlength="200">`}</label>`).join("")}
+  <p><button class="btn" id="rm_cp">Copier le message</button></p></div>`;
+function bindRemontee(){ const b = $("#rm_cp"); if (!b) return; b.onclick = async () => { const v = k => ($("#rm_"+k).value||"").trim(); if (!v("groupe") || !v("nature")) return toast("Indiquez au moins le groupe et la nature de la demande."); const msg = ["Remontée d'information — délégué CVPB", ...REMONTEE_CH.map(([k,l])=>`${l} : ${v(k)||"non précisé"}`)].join("\n"); try { await navigator.clipboard.writeText(msg); toast("Message copié"); } catch(e){ toast("Copie impossible : sélectionnez le texte à la main."); } }; }
+function carteMembre(r){
+  const c = compteDeR(r), t = r.titre;
+  return `<details class="mb"><summary><span class="avatar sm">${esc(initiales(r.nom.replace(/^[A-ZÉÈÀÂÎÔÛÇ' -]{3,} /,"")))}</span><span class="mb-t"><b>${esc(r.nom)}</b><small>${esc(t)}</small></span>${c ? (c.uid || c.role==="president" ? '<span class="pill ok">Compte actif</span>' : '<span class="pill warn">Jamais connecté</span>') : '<span class="pill mute">Pas de compte</span>'}</summary>
+    ${r.mission?`<p class="mb-m"><b>Mission principale.</b> ${esc(r.mission)}</p>`:""}
+    <ul class="mb-a">${r.attrib.map(a=>`<li>${esc(a)}</li>`).join("")}</ul>${r.note?`<p class="small muted">${esc(r.note)}</p>`:""}</details>`;
+}
+function vBureau(){
+  const ouverts = ROSTER.filter(r=>compteDeR(r)).length;
+  const bloc = c => { const M = ROSTER.filter(r=>r.comp===c.id); return `<section class="comp" style="--cc:${c.coul[0]};--ct:${c.coul[1]};--cl:${c.coul[2]}">
+    <header class="comp-h"><span class="comp-n">${M.length}</span><div><h3>${esc(c.nom)}</h3><p>${esc(c.mission)}</p></div></header>
+    <div class="comp-b">${M.map(carteMembre).join("")}</div>${peutVoirStats(c.id)||true?`<p class="small muted comp-i"><b>Indicateur de suivi :</b> ${esc(c.indic)}</p>`:""}</section>`; };
+  return `<div class="spread"><div><h2>Bureau général 2026-2027</h2><p class="small muted">Architecture, missions et attributions de chaque membre. Touchez un nom pour lire sa fiche.</p></div></div>
+  <div class="banner"><b>Référentiel du 20 décembre 2026</b> : ce texte entre en application après validation par le bureau général. Toute modification doit être examinée et validée par l'autorité compétente.</div>
+  <div class="kpis">${kpi(ROSTER.length,"membres du bureau")}${kpi(COMPOSANTES.length,"composantes : Présidence, Secrétariat, Finances, 3 pôles")}${presidence()?kpi(`${ouverts} / ${ROSTER.length}`,"comptes déjà ouverts", ouverts<ROSTER.length?"warn":"g"):""}</div>
+  <div class="arbre" aria-hidden="true"><span class="an p">Président</span><i></i><div class="ar"><span class="an">Secrétariat général</span><span class="an">Gestion financière</span><span class="an">3 pôles opérationnels</span></div></div>
+  ${COMPOSANTES.map(bloc).join("")}
+  <p class="small muted">Les délégués ne sont pas automatiquement membres du bureau général : ils sont un relais de proximité entre les étudiants et le bureau (guide dans Délégués › Guide du délégué).</p>
+  <p class="small muted">Devise : « Toujours plus loin avec le Numérique ! »</p>`;
+}
+
+/* ---------------------------- Écran : Ma fiche de poste ---------------------------- */
+function vMaFiche(){
+  const c = compte(), R = maFicheRoster(), t0 = today();
+  const mesT = S.taches.filter(t=>executeur(t) && TACHE_OUV.includes(t.statut)), retT = mesT.filter(t=>t.echeance && t.echeance<t0);
+  const mesD = mesDecisions().filter(d=>DEC_OUVERTES.includes(d.statut)), retD = mesD.filter(decRetard);
+  const ra = mesRAaFaire().length;
+  const indic = `<div class="kpis">${kpi(mesT.length,"tâches en cours")}${kpi(retT.length,"tâches en retard", retT.length?"bad":"g")}${kpi(mesD.length,"décisions à exécuter")}${kpi(ra,"rapports d'activité à rendre", ra?"warn":"g")}</div>`;
+  const delFiche = (!R.length && estDelegue()) ? `<section class="comp" style="--cc:#30A346;--ct:#fff;--cl:#6FD27F"><header class="comp-h"><span class="comp-n">★</span><div><h3>Délégué</h3><p>Relais entre les étudiants et le bureau général</p></div></header><div class="comp-b"><p class="mb-m">${esc(DELEGUES_GUIDE.role)}</p><h4>Mes missions</h4><ul class="mb-a">${DELEGUES_GUIDE.missions.map(([k])=>`<li>${esc(k)}</li>`).join("")}</ul><div class="rowb"><a class="btn sm" href="#delegues" data-goguide="1">Guide et remontée d'information</a></div></div></section>` : "";
+  const fiche = delFiche ? delFiche : R.length ? R.map(r=>{ const cp = compDe(r.comp), eq = ROSTER.filter(x=>x.comp===r.comp && x!==r);
+    return `<section class="comp" style="--cc:${cp.coul[0]};--ct:${cp.coul[1]};--cl:${cp.coul[2]}"><header class="comp-h"><span class="comp-n">★</span><div><h3>${esc(r.titre)}</h3><p>${esc(cp.nom)}</p></div></header>
+    <div class="comp-b">${r.mission?`<p class="mb-m"><b>Mission principale.</b> ${esc(r.mission)}</p>`:`<p class="mb-m"><b>Rattachement.</b> ${esc(cp.mission)}</p>`}
+    <h4>Mes attributions</h4><ul class="mb-a">${r.attrib.map(a=>`<li>${esc(a)}</li>`).join("")}</ul>${r.note?`<p class="small muted">${esc(r.note)}</p>`:""}
+    <h4>Mon équipe</h4><div class="chips2">${eq.map(x=>`<span class="chip2">${esc(x.nom)}<small>${esc(x.titre)}</small></span>`).join("")||'<span class="muted small">—</span>'}</div>
+    <p class="small muted"><b>Indicateur de suivi de ma composante :</b> ${esc(cp.indic)}</p></div></section>`; }).join("")
+    : `<div class="card"><h3>${esc(ROLES[role()]?.l||"Mon rôle")}</h3><p class="small muted">Votre nom n'apparaît pas dans le référentiel du bureau général 2026-2027. Si vous en faites partie, demandez à la Présidence de vérifier l'orthographe de votre nom dans Administration › Comptes. Vous gardez l'accès aux écrans de votre rôle.</p></div>`;
+  return `<div class="spread"><div><h2>Ma fiche de poste</h2><p class="small muted">${esc(c?.nom||"")} · ce que l'on attend de vous et où vous en êtes.</p></div></div>
+  ${indic}${fiche}
+  <div class="cards2"><div class="card"><h3>Mes engagements</h3><ul class="mb-a">${ATTENTES.map(a=>`<li>${esc(a)}</li>`).join("")}</ul></div>
+  <div class="card"><h3>Le cycle de travail</h3>${CYCLE.map(([k,v],i)=>`<p class="cy"><span class="cy-n">${i+1}</span><span><b>${esc(k)}.</b> ${esc(v)}</span></p>`).join("")}<p><a class="btn sm" href="#equipe">Rendre mon rapport</a> <a class="btn sm ghost" href="#taches">Mes tâches</a></p></div></div>
+  <p class="small muted">Un titre ne constitue pas une finalité. Il implique des responsabilités, des obligations et des résultats attendus.</p>`;
+}
+
+/* ---------------------------- Écran : Espaces des pôles ---------------------------- */
+function vEspaces(){
+  const mes = mesComposantes(), tout = voitToutBureau();
+  const liste = tout ? COMPOSANTES : COMPOSANTES.filter(c=>mes.includes(c.id));
+  const L = liste.length ? liste : COMPOSANTES;
+  const cur = L.find(c=>c.id===S.sub.espace) || L.find(c=>mes.includes(c.id)) || L[0];
+  const M = ROSTER.filter(r=>r.comp===cur.id), stats = peutVoirStats(cur.id) ? indicateursComposante(cur.id) : null;
+  const chef = M[0];
+  return `<div class="spread"><div><h2>Espaces des pôles</h2><p class="small muted">Chaque responsable suit ici les activités de son domaine.</p></div></div>
+  <div class="subtabs scrollx" role="group" aria-label="Composantes">${L.map(c=>`<button data-esp="${c.id}" aria-pressed="${c.id===cur.id}">${esc(c.court)}</button>`).join("")}</div>
+  <section class="comp" style="--cc:${cur.coul[0]};--ct:${cur.coul[1]};--cl:${cur.coul[2]}"><header class="comp-h"><span class="comp-n">${M.length}</span><div><h3>${esc(cur.nom)}</h3><p>${esc(cur.mission)}</p></div></header>
+    <div class="comp-b">
+      <h4>Indicateurs ${stats?"":"(réservés aux membres de la composante)"}</h4>
+      ${stats ? `<div class="kpis">${stats.map(([l,v,k])=>kpi(v,l,k==="bad"?"bad":k==="warn"?"warn":k==="ok"?"g":"")).join("")}</div>` : '<p class="small muted">Les chiffres de cette composante sont visibles par ses membres, la Présidence et le Secrétariat général.</p>'}
+      <p class="small muted"><b>Critère d'évaluation retenu :</b> ${esc(cur.indic)}</p>
+      ${cur.fonctionnement?`<h4>${cur.id==="FINANCE"?"Principe de fonctionnement":cur.id==="ACADEMIQUE"?"Fonctionnement du pôle":cur.id==="COMMUNICATION"?"Quatre dimensions du travail":"Domaines d'intervention"}</h4><ol class="mb-a ol">${cur.fonctionnement.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
+      <h4>Équipe</h4>${M.map(carteMembre).join("")}
+      <div class="rowb"><a class="btn sm" href="#taches">Tâches</a> <a class="btn sm" href="#equipe">Rapports</a> <a class="btn sm ghost" href="#programme">Programme</a></div>
+    </div></section>`;
+}
+function bindEspaces(){ $("#main").querySelectorAll("[data-esp]").forEach(b => b.onclick = () => { S.sub.espace = b.dataset.esp; render(); }); }
+
+/* ---------------------------- Écran : Évaluation par composante ---------------------------- */
+function vEvalBureau(){
+  const lignes = COMPOSANTES.map(c=>{ const I = indicateursComposante(c.id), alert = I.filter(x=>x[2]==="bad").length, warn = I.filter(x=>x[2]==="warn").length;
+    return `<section class="comp" style="--cc:${c.coul[0]};--ct:${c.coul[1]};--cl:${c.coul[2]}"><header class="comp-h"><span class="comp-n">${alert?"!":warn?"•":"✓"}</span><div><h3>${esc(c.nom)}</h3><p><b>Critère :</b> ${esc(c.indic)}</p></div></header>
+    <div class="comp-b"><div class="kpis">${I.map(([l,v,k])=>kpi(v,l,k==="bad"?"bad":k==="warn"?"warn":k==="ok"?"g":"")).join("")}</div></div></section>`; }).join("");
+  return `<div class="spread"><div><h2>Évaluation par composante</h2><p class="small muted">L'évaluation porte sur les résultats concrets, pas sur le nombre de réunions. Chiffres calculés en direct depuis l'application.</p></div></div>
+  <div class="banner"><b>À savoir.</b> Les seuils de réussite (par exemple le taux d'exécution attendu) ne sont pas définis dans le document : ils sont à fixer par la Présidence. En attendant, seuls les retards et les manques sont signalés en couleur. Les publications du pôle communication ne sont pas suivies dans l'application.</div>
+  ${lignes}`;
+}
+
+/* ---------------------------- Écran : Règles de fonctionnement ---------------------------- */
+function vReferentiel(){
+  return `<div class="spread"><div><h2>Règles de fonctionnement</h2><p class="small muted">Principes, méthode de travail et coordination du bureau général 2026-2027.</p></div></div>
+  <div class="card"><h3>Huit principes</h3><div class="princ">${PRINCIPES.map(([k,v],i)=>`<div class="pr"><span class="cy-n">${i+1}</span><span><b>${esc(k)}</b><br><span class="small muted">${esc(v)}</span></span></div>`).join("")}</div></div>
+  <div class="card"><h3>Méthode de travail</h3>${CYCLE.map(([k,v],i)=>`<p class="cy"><span class="cy-n">${i+1}</span><span><b>${esc(k)}.</b> ${esc(v)}</span></p>`).join("")}</div>
+  <div class="card"><h3>Relations entre les composantes</h3>${COLLAB.map(([k,v])=>`<p><b>${esc(k)}</b><br><span class="small muted">${esc(v)}</span></p>`).join("")}<p class="small muted">Aucun pôle ne doit fonctionner comme une entité isolée.</p></div>
+  <div class="card"><h3>Évaluation : ce qui est regardé</h3><div class="tablewrap"><table><thead><tr><th>Composante</th><th>Indicateurs de suivi</th></tr></thead><tbody>${COMPOSANTES.map(c=>`<tr><td><b>${esc(c.court)}</b></td><td>${esc(c.indic)}</td></tr>`).join("")}</tbody></table></div></div>
+  <div class="card"><h3>Place des délégués</h3><p class="small">${esc(DELEGUES_GUIDE.role)}</p><p><a class="btn sm" href="#delegues" data-goguide="1">Lire le guide complet</a></p></div>
+  <div class="card"><h3>Protection des informations</h3><p class="small">Les accès aux outils sont attribués selon les responsabilités. Les données financières, administratives et personnelles ne sont accessibles qu'aux personnes autorisées.</p></div>`;
+}
+
+const ORGA_CDC = ROSTER.map(r=>[r.nom, r.code, compDe(r.comp).com]);
 
 /* ------------------------------ Décisions ------------------------------ */
 const DEC_ST = ["Brouillon","Émise","Examen SG","Confiée","En cours","Exécutée","Suspendue","Annulée"];
@@ -4958,7 +5235,7 @@ function etatDelegue(){
 
 function vDelegues(){
   const del = estDelegue() && !presidence(), sup = supDelegues(), tut = estTuteurR() && !sup;
-  const onglets = [["demandes","Demandes de cours"],["cours","Cours à expliquer"],["rapports","Rapports hebdomadaires"], ...((del || voitNotesTut()) ? [["notes", del ? "Noter les tuteurs" : "Notes des tuteurs"]] : [])];
+  const onglets = [["demandes","Demandes de cours"],["cours","Cours à expliquer"],["rapports","Rapports hebdomadaires"], ...((del || voitNotesTut()) ? [["notes", del ? "Noter les tuteurs" : "Notes des tuteurs"]] : []), ["guide","Guide du délégué"]];
   const sub = onglets.some(o=>o[0]===S.sub.delegues) ? S.sub.delegues : "demandes";
   const monG = groupeDe(compte());
   const filtre = L => del && !sup ? L.filter(x=>x.delegueEmail===S.email) : tut ? L.filter(x=>x.groupe===monG) : L;
@@ -4982,6 +5259,7 @@ function vDelegues(){
       ${L.length?`<div class="clist">${L.map(r=>`<button class="citem ${r.statut==="Retourné"?"late":""}" data-rd="${esc(r.id)}"><span class="t">${esc(groupeLib(r.groupe))} · ${esc(semLib(r.semaine))}</span>
         <span class="m"><span class="pill ${({"Retourné":"bad","Brouillon":"mute"})[r.statut]||""}">${esc(r.statut)}</span><span class="pill ${nbVisas(r)===4?"ok":""}">${nbVisas(r)}/4 visas</span><span>${esc(r.delegueNom)}</span>${mv(r).length&&r.statut==="Soumis"?'<span class="pill warn">À contrôler</span>':""}</span></button>`).join("")}</div>`:`<div class="empty">Aucun rapport de délégué.</div>`}`;
   }
+  if (sub==="guide") body = guideDelegueHtml() + (del||sup ? remonteeHtml() : "");
   if (sub==="notes"){
     if (del && !voitNotesTut()){
       const E = etatDelegue();
@@ -4999,7 +5277,7 @@ function vDelegues(){
     <div class="subtabs" role="group" aria-label="Délégués">${onglets.map(([k,l])=>`<button data-dsub="${k}" aria-pressed="${sub===k}">${l}</button>`).join("")}</div>${body}`;
 }
 function bindDelegues(){
-  const M = $("#main");
+  const M = $("#main"); bindRemontee();
   M.querySelectorAll("[data-dsub]").forEach(b => b.onclick = () => { S.sub.delegues = b.dataset.dsub; render(); });
   $("#newDC") && ($("#newDC").onclick = () => formDemandeCours($("#newDC").dataset.type));
   $("#newRD") && ($("#newRD").onclick = () => formRapportDelegue());
