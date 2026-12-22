@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CVPB Manager</title>
 <meta name="description" content="CVPB Manager : plateforme de gouvernance, de finances, de suivi pédagogique et de redevabilité de la Communauté Virtuelle de Port-Bouët.">
@@ -14,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CVPB">
 <link rel="preload" as="font" type="font/woff2" href="unbounded-700.woff2" crossorigin>
-<link rel="modulepreload" href="app.js?v=44">
+<link rel="modulepreload" href="app.js?v=46">
 <style>
 :root{
   /* Charte CVPB : violet du livre + vert de l'anneau, fond blanc légèrement lilas. Barre d'en-tête violette, navigation en onglets défilants, contenu en cartes. */
@@ -1430,6 +1432,48 @@ ol.mb-a.ol{margin-left:0}
 .scrollx{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .scrollx::-webkit-scrollbar{display:none}.scrollx button{flex:none;white-space:nowrap}
 @media (prefers-reduced-motion: reduce){details[open].mb>.mb-a{animation:none}}
+
+/* ===== v45 · hero cinématique, organigramme interactif, durcissement accessibilité (ui-ux-pro-max) ===== */
+.hero.cine{isolation:isolate;background:radial-gradient(120% 140% at 0% 0%,#5a0866 0%,#2b0431 55%,#170F1D 100%);border:1px solid rgba(255,255,255,.1)}
+.hero.cine>*:not(.orb):not(.grille){position:relative;z-index:2}
+.hero .orb{position:absolute;border-radius:50%;filter:blur(34px);opacity:.55;z-index:0;pointer-events:none;will-change:transform}
+.hero .o1{width:170px;height:170px;left:-40px;top:-50px;background:#820B89;animation:orbA 14s ease-in-out infinite alternate}
+.hero .o2{width:150px;height:150px;right:-30px;bottom:-60px;background:#30A346;opacity:.4;animation:orbB 17s ease-in-out infinite alternate}
+.hero .o3{width:100px;height:100px;right:20%;top:-30px;background:#FFC24D;opacity:.22;animation:orbC 19s ease-in-out infinite alternate}
+.hero .grille{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.14;background-image:linear-gradient(rgba(255,255,255,.5) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px);background-size:28px 28px;-webkit-mask-image:radial-gradient(80% 90% at 80% 20%,#000,transparent);mask-image:radial-gradient(80% 90% at 80% 20%,#000,transparent)}
+@keyframes orbA{to{transform:translate3d(60px,40px,0) scale(1.15)}}
+@keyframes orbB{to{transform:translate3d(-70px,-30px,0) scale(1.2)}}
+@keyframes orbC{to{transform:translate3d(-50px,50px,0) scale(.9)}}
+.hero.cine{padding:20px 18px 18px}
+.hero.cine .hl{gap:14px}
+.hero.cine .srch{backdrop-filter:blur(6px);min-height:44px}
+/* organigramme interactif */
+.otree{display:grid;gap:0;margin:12px 0}
+.otop{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.otrunk{width:2px;height:22px;background:linear-gradient(var(--violet),var(--vert));margin:0 auto;border-radius:2px}
+.obranches{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);position:relative}
+@media (min-width:760px){.obranches{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
+.obranch{border-radius:22px;border:1px solid var(--line);background:var(--surface);overflow:hidden;position:relative;animation:oin .5s var(--pe,ease) both}
+.obranch:nth-child(2){animation-delay:.06s}.obranch:nth-child(3){animation-delay:.12s}.obranch:nth-child(4){animation-delay:.18s}.obranch:nth-child(5){animation-delay:.24s}.obranch:nth-child(6){animation-delay:.3s}
+@keyframes oin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.obranch-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0;padding:12px 16px;background:var(--cc);color:var(--ct);font-size:.92rem}
+.obranch-h small{opacity:.85;font-weight:400;font-size:.76rem}
+.obranch-b{display:grid;gap:8px;padding:12px 12px 12px 26px;position:relative}
+.obranch-b::before{content:"";position:absolute;left:14px;top:8px;bottom:22px;width:2px;background:var(--cc);opacity:.5;border-radius:2px}
+.onode{position:relative;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;text-align:left;width:100%;min-height:56px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--surface-2,var(--surface));color:inherit;font:inherit;cursor:pointer;transition:transform .2s ease,border-color .2s ease,background-color .2s ease}
+.obranch-b .onode::before{content:"";position:absolute;left:-12px;top:50%;width:12px;height:2px;background:var(--cc);opacity:.5}
+.onode:hover{border-color:var(--cc,var(--violet));transform:translateX(2px)}
+.onode:active{transform:scale(.98)}
+.onode-t{display:grid;min-width:0}.onode-t b{font-size:.88rem;overflow-wrap:anywhere}.onode-t small{color:var(--muted);font-size:.76rem;line-height:1.3}
+.onode-s{grid-column:2;font-size:.72rem;font-weight:700;color:var(--muted)}
+.onode.on .onode-s{color:var(--ok)}.onode.wait .onode-s{color:var(--warn)}
+.otop .onode{border-color:var(--violet);background:var(--violet-soft)}
+:root[data-theme="dark"] .otop .onode{background:rgba(130,11,137,.22)}
+.osearch{margin:4px 0 8px}
+/* ui-ux-pro-max : cibles tactiles 44 px, focus visible, mouvement réduit */
+.btn,.subtabs button,.bnav a,.bnav button,[data-close]{min-height:44px}
+.onode:focus-visible,.subtabs button:focus-visible,.btn:focus-visible,.srch:focus-visible{outline:3px solid var(--vert);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.hero .orb,.obranch{animation:none !important}.onode{transition:none}}
 </style>
 <script>try{var t=localStorage.getItem("cvpb-theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -1481,6 +1525,6 @@ ol.mb-a.ol{margin-left:0}
   setTimeout(function(){ montre(""); }, 8000);
 })();
 </script>
-<script type="module" src="app.js?v=44"></script>
+<script type="module" src="app.js?v=46"></script>
 </body>
 </html>

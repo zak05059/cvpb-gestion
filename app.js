@@ -787,7 +787,7 @@ const aRelancer = () => S.etudiants.filter(s=>s.statut!=="Inactif").map(s=>({s, 
 function relanceListe(max){
   const L = aRelancer();
   if (!L.length) return `<div class="empty">Personne à relancer.</div>`;
-  return `<div class="plist">${L.slice(0,max).map(({s,e})=>{ const du = (e.inscOk?0:e.inscEff-e.inscPayee)+e.arriere+e.resteCourant; const tel = can("tel.voir") && S.prive[s.matricule]?.tel; return `<div class="prow"><span><a href="#" data-fiche="${esc(s.matricule)}"><b>${esc(s.nom)}</b></a><br><span class="small muted">${esc(e.situation)} · reste ${FC(du)}</span></span>${tel?`<a class="btn sm vert" href="${waLink(tel, relanceMsg(s,e))}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div>`; }).join("")}</div>${L.length>max?`<a class="btn ghost" href="#cotisations">Voir les ${L.length}</a>`:""}`;
+  return `<div class="plist">${L.slice(0,max).map(({s,e})=>{ const du = (e.inscOk?0:e.inscEff-e.inscPayee)+e.arriere+e.resteCourant; const tel = can("tel.voir") && S.prive[s.matricule]?.tel; return `<div class="prow"><span><a href="#" data-fiche="${esc(s.matricule)}"><b>${esc(s.nom)}</b></a><br><span class="small muted">${esc(e.situation)} · reste ${FC(du)}</span></span>${tel?`<a class="btn sm vert" href="${waLink(tel, relanceMsg(s,e))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`:""}</div>`; }).join("")}</div>${L.length>max?`<a class="btn ghost" href="#cotisations">Voir les ${L.length}</a>`:""}`;
 }
 function vAccueil(){
   const r = role();
@@ -836,7 +836,7 @@ function vGeneral(){
     <div class="card"><h3>Activité des responsables</h3>
       ${equipe.length?`<div class="plist">${equipe.map(x=>`<div class="prow"><span><b>${esc(x.c.nom)}</b><br><span class="small muted">${esc(ROLES[x.c.role]?.l)}</span></span><span class="small" style="text-align:right">${x.dernier?`Dernière action ${new Date(x.dernier).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}`:'<span class="pill warn">Aucune action</span>'}<br><span class="muted">${x.n7} action(s) sur 7 jours</span></span></div>`).join("")}</div>`:`<div class="empty">Aucun responsable connecté pour l'instant.</div>`}
       <p class="small muted">Les tâches, réunions et rapports hebdomadaires des responsables sont suivis dans l'Espace Responsables.</p>
-      <a class="btn" href="https://claude.ai/artifact/19vzXEk4X8mXSJsuTWjhqh" target="_blank" rel="noopener">Ouvrir l'Espace Responsables</a>
+      <a class="btn" href="https://claude.ai/artifact/19vzXEk4X8mXSJsuTWjhqh" target="_blank" rel="noopener noreferrer">Ouvrir l'Espace Responsables</a>
     </div>
   </div>`;
 }
@@ -999,7 +999,7 @@ function ficheEtu(mat){
     ${fin?blocEcheancier(mat):""}
     ${can("peda.voir")||can("*")||LECTURE_TOTALE.includes(role())?blocPedaEtu(mat):""}
     ${histoMessages(mat)}
-    <div class="row">${can("enc.saisir")?`<button class="btn primary" id="fEnc">+ Encaissement</button>`:""}${can("etu.gerer")?`<button class="btn" id="fEdit">Modifier la fiche</button>`:""}${wa&&fin&&(e.arriere||e.resteCourant||!e.inscOk)?`<a class="btn vert" href="${wa}" target="_blank" rel="noopener">Relancer sur WhatsApp</a>`:""}<button class="btn" id="fPdf">PDF</button><button class="btn" data-close>Fermer</button></div>`);
+    <div class="row">${can("enc.saisir")?`<button class="btn primary" id="fEnc">+ Encaissement</button>`:""}${can("etu.gerer")?`<button class="btn" id="fEdit">Modifier la fiche</button>`:""}${wa&&fin&&(e.arriere||e.resteCourant||!e.inscOk)?`<a class="btn vert" href="${wa}" target="_blank" rel="noopener noreferrer">Relancer sur WhatsApp</a>`:""}<button class="btn" id="fPdf">PDF</button><button class="btn" data-close>Fermer</button></div>`);
   $("#fPdf").onclick = () => rptEtudiant(mat);
   bindEvs($("#sheet"));
   $("#fMsg") && ($("#fMsg").onclick = () => formMessage(mat));
@@ -1022,6 +1022,7 @@ function relanceMsg(s, e){
   if (!e.inscOk) parts.push(`le solde de votre inscription (${F(e.inscEff - e.inscPayee)} FCFA)`);
   if (e.arriere) parts.push(`un arriéré de cotisation de ${F(e.arriere)} FCFA`);
   if (e.resteCourant && S.C.courant) parts.push(`${F(e.resteCourant)} FCFA pour la cotisation de ${S.C.courant.libelle}`);
+  if (typeof modeleDe==="function" && modeleDe("relance")) return remplirModele(modeleDe("relance"), {prenom, reste:parts.join(", "), signature:signature()});
   return `Bonjour ${prenom}, ici la Communauté Virtuelle de Port-Bouët (CVPB). Selon notre registre, il reste ${parts.join(", ")}. Merci de régulariser auprès de la responsable des encaissements dès que possible. Si vous avez déjà payé, signalez-le-nous pour que nous vérifiions. Bonne journée !`;
 }
 async function formEtu(mat, pre){
@@ -1207,8 +1208,13 @@ function formEnc(matInit){
     if (ok){
       log("encaissement", `${id} · ${FC(montant)} · ${na} · ${s?.nom||payeur}`, ["president","tresorerie"], {montant}); closeSheet();
       if (m){ const [msg] = await preparerMessages("recu", [{matricule:m, ref:id}]);
-        if (msg) openSheet(`<h2>Encaissement ${esc(id)} enregistré</h2><p>Envoyer la confirmation de paiement à <b>${esc(s.nom)}</b> sur WhatsApp ?</p>${telDe(m)?"":'<div class="banner">Pas de numéro enregistré pour cet étudiant : le message reste dans « WhatsApp étudiants ».</div>'}
-          <div class="row">${telDe(m)?'<button class="btn vert" id="rcOk">Envoyer maintenant</button>':""}<button class="btn" data-close>Plus tard</button></div>`), $("#rcOk") && ($("#rcOk").onclick = () => { envoyerMsg(msg); closeSheet(); }); }
+        if (msg){ const tel = telDe(m), txt0 = texteMsg(msg);
+          openSheet(`<h2>Encaissement ${esc(id)} enregistré</h2><p>Confirmation de paiement pour <b>${esc(s.nom)}</b>. Vous pouvez adapter le texte avant l'envoi.</p>${tel?"":'<div class="banner">Pas de numéro enregistré pour cet étudiant : le message reste dans « WhatsApp étudiants ».</div>'}
+          <label class="f" for="rc_x">Message WhatsApp<textarea id="rc_x" rows="8" maxlength="1500">${esc(txt0)}</textarea></label>
+          <div class="row">${tel?'<button class="btn vert" id="rcOk" type="button">Envoyer sur WhatsApp</button>':""}<button class="btn" id="rcSave" type="button">Garder pour plus tard</button></div>`);
+          const sauver = async () => { const t = $("#rc_x").value.trim(); if (t.length<5){ toast("Le message est vide."); return null; } const edite = t !== txt0; const mm = edite ? {...msg, texte:t, edite:true} : msg; if (edite) await S.db.doc("messages/"+msg.id).update({texte:t, edite:true}).catch(()=>{}); return mm; };
+          $("#rcOk") && ($("#rcOk").onclick = async () => { const mm = await sauver(); if (mm){ envoyerMsg(mm); closeSheet(); } });
+          $("#rcSave").onclick = async () => { if (await sauver()) closeSheet(); }; } }
     }
   };
 }
@@ -1405,7 +1411,7 @@ function vCotisations(){
   ${L.map(s=>{ const e = C.etu[s.matricule]; return `<tr class="click" data-mat="${esc(s.matricule)}"><td class="num">${esc(s.matricule)}</td><td><b>${esc(s.nom)}</b></td><td>${e.exoI?'<span class="cell ok">Exonéré</span>':e.inscOk?'<span class="cell ok">Soldée</span>':e.inscPayee?`<span class="cell part">${F(e.inscPayee)}</span>`:e.tshirtVendu?'<span class="cell part" title="T-shirt acheté hors inscription">T-shirt seul</span>':'<span class="cell due">Non payée</span>'}</td>
     ${C.mois.map(m=>{ if (e.exoM) return `<td><span class="cell ok" title="Exonéré(e) des mensualités">Exo</span></td>`; const v = e.parMois[m.code]||0, full = v>=e.mensEff; const st = full?"ok": m.fin<C.today?(v?"part":"due"): m.debut<=C.today?"cur":(v?"part":"fut"); return `<td><span class="cell ${st}" ${v&&!full?`title="${F(v)} / ${F(e.mensEff)} FCFA versés"`:""}>${full?"✓":v?F(v):st==="fut"?"·":"0"}</span></td>`; }).join("")}
     <td class="r" style="color:${e.arriere?"var(--bad)":"inherit"}">${F(e.arriere)}</td><td><span class="pill ${e.niv}">${esc(e.situation)}</span></td>
-    ${tel?`<td>${S.prive[s.matricule]?.tel && (e.arriere||e.resteCourant||!e.inscOk) && s.statut!=="Inactif" ?`<a class="btn sm" href="${waLink(S.prive[s.matricule].tel, relanceMsg(s,e))}" target="_blank" rel="noopener" data-stop="1">Relancer</a>`:""}</td>`:""}</tr>`; }).join("")}
+    ${tel?`<td>${S.prive[s.matricule]?.tel && (e.arriere||e.resteCourant||!e.inscOk) && s.statut!=="Inactif" ?`<a class="btn sm" href="${waLink(S.prive[s.matricule].tel, relanceMsg(s,e))}" target="_blank" rel="noopener noreferrer" data-stop="1">Relancer</a>`:""}</td>`:""}</tr>`; }).join("")}
   </tbody></table></div>
   <p class="small muted">✓ mois soldé · montant = paiement partiel · 0 en rouge = mois échu impayé · violet = mois en cours · · = à venir.</p>`;
 }
@@ -2047,7 +2053,7 @@ function formCompte(uid, pre){
       const lien = location.origin + location.pathname;
       const msg = `Bonjour ${data.nom}, votre accès à l'application CVPB Manager est prêt (${fonctions.length ? fonctions.map(titreFonction).join(", ") : ROLES[data.role].l}).\nOuvrez ce lien : ${lien}\nTouchez « Se connecter avec Google UVCI » et choisissez votre compte ${em}.\nPensez à installer l'application sur votre téléphone (menu du navigateur > Installer l'application).`;
       openSheet(`<h2>Accès créé</h2><p><b>${esc(data.nom)}</b> peut maintenant se connecter avec <b class="num" style="overflow-wrap:anywhere">${esc(em)}</b>.</p>
-        <div class="row"><a class="btn vert" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Prévenir par WhatsApp</a><button class="btn" id="cpMsg">Copier le message</button><button class="btn" data-close>Terminé</button></div>`);
+        <div class="row"><a class="btn vert" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener noreferrer">Prévenir par WhatsApp</a><button class="btn" id="cpMsg">Copier le message</button><button class="btn" data-close>Terminé</button></div>`);
       $("#cpMsg").onclick = async () => { try { await navigator.clipboard.writeText(msg); toast("Message copié"); } catch(e){ toast("Copie impossible : sélectionnez le texte à la main."); } };
     }
   };
@@ -3192,6 +3198,39 @@ function situationTxt(e){
   if (e.resteCourant && S.C.courant) parts.push(`cotisation de ${S.C.courant.libelle} : ${F(e.resteCourant)} FCFA`);
   return parts.length ? `Il vous reste à payer : ${parts.join(" ; ")}.` : "Vous êtes à jour de vos paiements. Merci !";
 }
+
+/* v46 · Modèles de messages personnalisables (Présidence) : variables entre accolades, remplacées à l'envoi */
+const VARS_MODELE = {
+  recu:[["prenom","Prénom"],["montant","Montant"],["nature","Nature"],["mois","Mois"],["date","Date"],["mode","Mode"],["reference","Référence"],["recu","N° de reçu"],["reste","Situation restante"],["signature","Signature"]],
+  relance:[["prenom","Prénom"],["reste","Ce qui reste à payer"],["signature","Signature"]]
+};
+const MODELE_DEFAUT = {
+  recu:"Bonjour {prenom}, la CVPB confirme la réception de votre paiement de {montant} FCFA ({nature}{mois}) du {date}, par {mode}{reference}. Reçu n° {recu}.\n{reste}\n{signature}",
+  relance:"Bonjour {prenom}, ici la Communauté Virtuelle de Port-Bouët (CVPB). Selon notre registre, il reste {reste}. Merci de régulariser auprès de la responsable des encaissements dès que possible. Si vous avez déjà payé, signalez-le-nous pour que nous vérifiions.\n{signature}"
+};
+const modeleDe = t => { const m = S.params?.modelesMsg?.[t]; return typeof m==="string" && m.trim().length>=10 ? m : null; };
+const remplirModele = (tpl, v) => String(tpl).replace(/\{(\w+)\}/g, (_, k) => k in v ? v[k] : "{"+k+"}");
+function varsRecu(x, e, s){
+  return {prenom:prenomDe(s), montant:F(x.montant), nature:x.nature||"", mois:x.mois?` · ${moisLib(x.mois)}`:"", date:dFR(x.date), mode:x.mode||"", reference:x.ref?` (réf. ${x.ref})`:"", recu:x.num,
+    reste:(x.tranche && e?.prochain ? `Paiement échelonné : il reste ${F(e.prochain.reste)} FCFA à régler pour ${e.prochain.libelle}.\n` : "") + (e ? situationTxt(e) : ""), signature:signature()};
+}
+function ouvrirModeles(){
+  const T = [["recu","Confirmation de paiement"],["relance","Rappel de paiement"]];
+  openSheet(`<div class="spread"><div><h2>Modèles de messages</h2><p class="small muted">Rédigez le texte une fois : l'application remplace les variables entre accolades pour chaque étudiant. Chaque message reste modifiable avant l'envoi.</p></div></div>
+  <form id="mdf" class="form">${T.map(([k,l])=>`<div class="card"><h3>${esc(l)}</h3>
+    <div class="chips2" role="group" aria-label="Insérer une variable">${VARS_MODELE[k].map(([v,lb])=>`<button type="button" class="btn sm ghost" data-ins="${k}" data-v="${v}">${esc(lb)}</button>`).join("")}</div>
+    <label class="f" for="md_${k}">Texte du modèle<textarea id="md_${k}" rows="7" maxlength="1200">${esc(modeleDe(k) || MODELE_DEFAUT[k])}</textarea></label>
+    <p class="small muted" id="md_p_${k}"></p><p><button type="button" class="btn sm ghost" data-reset="${k}">Rétablir le modèle standard</button></p></div>`).join("")}
+  <div class="row"><button class="btn vert" type="submit">Enregistrer les modèles</button><button type="button" class="btn ghost" data-close>Annuler</button></div></form>`);
+  const apercu = k => { const el = $("#md_p_"+k); const ex = {prenom:"Aïcha", montant:"5 000", nature:"Cotisation", mois:" · janvier", date:dFR(today()), mode:"Wave", reference:" (réf. EXEMPLE)", recu:"ENC-0001", reste:"Vous êtes à jour de vos paiements. Merci !", signature:signature()};
+    ex.reste = k==="relance" ? "5 000 FCFA de cotisation" : ex.reste; el.textContent = "Aperçu avec un exemple : " + remplirModele($("#md_"+k).value, ex).replace(/\n/g," ↵ "); };
+  T.forEach(([k]) => { apercu(k); $("#md_"+k).oninput = () => apercu(k); });
+  document.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => { const t = $("#md_"+b.dataset.ins), a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a, ins = "{"+b.dataset.v+"}"; t.value = t.value.slice(0,a)+ins+t.value.slice(z); t.focus(); t.setSelectionRange(a+ins.length, a+ins.length); apercu(b.dataset.ins); });
+  document.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => { $("#md_"+b.dataset.reset).value = MODELE_DEFAUT[b.dataset.reset]; apercu(b.dataset.reset); });
+  $("#mdf").onsubmit = async e => { e.preventDefault();
+    const out = {}; for (const [k] of T){ const v = $("#md_"+k).value.trim(); if (v.length<10) return toast("Un modèle est trop court."); const inconnues = [...v.matchAll(/\{(\w+)\}/g)].map(x=>x[1]).filter(x=>!VARS_MODELE[k].some(([n])=>n===x)); if (inconnues.length) return toast("Variable inconnue : {"+inconnues[0]+"}"); out[k] = v===MODELE_DEFAUT[k] ? "" : v; }
+    if (await write(()=>S.db.doc("parametres/general").set({modelesMsg:out}, {merge:true}), "Modèles enregistrés")){ log("parametres","Modèles de messages WhatsApp modifiés",["tous"]); closeSheet(); } };
+}
 /* Texte calculé au moment de l'envoi, pour refléter la situation la plus récente */
 function texteMsg(m){
   if (m.edite || ["echange","info"].includes(m.type)) return m.texte || "";
@@ -3200,9 +3239,10 @@ function texteMsg(m){
   if (m.type==="recu"){
     const x = S.encaissements.find(k=>k.num===m.ref);
     if (!x) return m.texte || "";
+    if (modeleDe("recu")) return remplirModele(modeleDe("recu"), varsRecu(x, e, s));
     return `Bonjour ${pr}, la CVPB confirme la réception de votre paiement de ${F(x.montant)} FCFA (${x.nature}${x.mois?` · ${moisLib(x.mois)}`:""}) du ${dFR(x.date)}, par ${x.mode}${x.ref?` (réf. ${x.ref})`:""}. Reçu n° ${x.num}.${x.tranche && e.prochain ? `\nPaiement échelonné : il reste ${F(e.prochain.reste)} FCFA à régler pour ${e.prochain.libelle}.` : ""}\n${situationTxt(e)}\n${signature()}`;
   }
-  if (m.type==="relance") return relanceMsg(s, e) + `\n${signature()}`;
+  if (m.type==="relance") return modeleDe("relance") ? relanceMsg(s, e) : relanceMsg(s, e) + `\n${signature()}`;
   if (["echeance7","echeance"].includes(m.type)){
     const c = e.ech?.liste.find(x=>x.code===m.ref);
     if (!c) return m.texte || "";
@@ -3262,7 +3302,8 @@ function vMessages(){
   ${fin||peda?`<div class="card"><h3>Préparer des messages</h3><div class="row">
     ${fin?`<button class="btn" id="pRel">Rappels de paiement (${aRelancer().length})</button>`:""}
     ${peda?`<button class="btn" id="pAss">Bilan d'assiduité (sous ${pct(P().assiduiteMin)})</button><button class="btn" id="pAssT">Bilan d'assiduité (tous)</button>`:""}
-    <button class="btn" id="pLibre">Message libre</button></div>
+    <button class="btn" id="pLibre">Message libre</button>
+    ${fin?`<button class="btn" id="pConf">Confirmer un paiement</button>`:""}${presidence()?`<button class="btn ghost" id="pMod">Modèles de messages</button>`:""}</div>
     <p class="small muted">Les confirmations de paiement${peda?", absences et notes":""} sont préparées automatiquement à chaque saisie.</p></div>`:""}
   <div class="row"><div class="subtabs" role="group" aria-label="Messages">${[["attente",`À envoyer (${att.length})`],["envoyes","Envoyés"],["ignores","Ignorés"]].map(([k,l])=>`<button data-mo="${k}" aria-pressed="${(f.onglet||"attente")===k}">${l}</button>`).join("")}</div>
   <select id="mft" aria-label="Type" style="max-width:240px">${opts(types.map(([k,t])=>[k,t.l]), f.type, "Tous les types")}</select></div>
@@ -3285,6 +3326,20 @@ function bindMessages(){
   const bilan = async tous => { const L = S.etudiants.filter(s=>s.academie && s.statut!=="Inactif" && S.C.peda[s.matricule].total>0 && (tous || S.C.peda[s.matricule].assiduite < P().assiduiteMin)); const n = (await preparerMessages("assiduite", L.map(s=>({matricule:s.matricule, ref:"A"+today()})))).length; toast(n ? `${n} bilan(s) d'assiduité préparé(s)` : "Aucun étudiant concerné."); };
   on("#pAss","onclick",()=>bilan(false)); on("#pAssT","onclick",()=>bilan(true));
   on("#pLibre","onclick",()=>formMessage(""));
+  on("#pMod","onclick",()=>ouvrirModeles());
+  on("#pConf","onclick",()=>choisirPaiement());
+}
+
+/* Confirmation de paiement pour un encaissement déjà enregistré */
+function choisirPaiement(){
+  const L = S.encaissements.filter(x=>valide(x) && x.matricule && etuBy(x.matricule)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.num).localeCompare(String(a.num))).slice(0,40);
+  openSheet(`<div class="spread"><div><h2>Confirmer un paiement</h2><p class="small muted">Choisissez l'encaissement : le message de confirmation est préparé, vous pouvez le personnaliser avant l'envoi.</p></div></div>
+  ${L.length?`<div class="clist">${L.map(x=>`<button type="button" class="citem" data-pc="${esc(x.num)}"><span class="t">${esc(x.nom||x.matricule)} · ${esc(F(x.montant))} FCFA</span><span class="m">${esc(x.num)} · ${esc(dFR(x.date))} · ${esc(x.nature||"")}</span></button>`).join("")}</div>`:'<div class="empty">Aucun encaissement rattaché à un étudiant.</div>'}
+  <div class="row"><button class="btn ghost" data-close type="button">Fermer</button></div>`);
+  document.querySelectorAll("[data-pc]").forEach(b => b.onclick = async () => { const x = S.encaissements.find(k=>k.num===b.dataset.pc); if (!x) return;
+    let m = S.messages.find(k=>k.type==="recu" && k.ref===x.num && k.statut!=="Annulé");
+    if (!m){ [m] = await preparerMessages("recu", [{matricule:x.matricule, ref:x.num}]); }
+    if (!m){ toast("Message introuvable."); return; } closeSheet(); formMessage(m.matricule, m); });
 }
 /* Message libre ou modification d'un message préparé */
 function formMessage(mat, existant){
@@ -3803,7 +3858,7 @@ function rapportHebdoHTML(r){
     ${row("Matières et thèmes", r.matieres)}${(r.types||[]).length?`<h4>Activités</h4><p>${esc(r.types.join(" · "))}</p>`:""}${row("Détail des activités", r.activites)}
     ${row("Difficultés rencontrées", r.difficultes)}${row("Progression constatée", r.progression)}
     ${(r.accompagnement||[]).length?`<h4>Accompagnement particulier</h4><div class="plist">${r.accompagnement.map(x=>`<div class="prow"><span><b>${esc(x.nom||nomEtu(x.matricule))}</b><br><span class="small muted">${esc(x.motif)}</span></span>${S.dossiers.some(d=>d.source?.ref===r.id && d.matricule===x.matricule)?'<span class="pill ok">Suivi ouvert</span>':""}</div>`).join("")}</div>`:""}
-    ${row("Recommandations", r.recommandations)}${r.justificatifs?`<h4>Justificatifs</h4><p>${/^https?:\/\//.test(r.justificatifs)?`<a href="${esc(urlSure(r.justificatifs))}" target="_blank" rel="noopener">${esc(r.justificatifs)}</a>`:esc(r.justificatifs)}</p>`:""}
+    ${row("Recommandations", r.recommandations)}${r.justificatifs?`<h4>Justificatifs</h4><p>${/^https?:\/\//.test(r.justificatifs)?`<a href="${esc(urlSure(r.justificatifs))}" target="_blank" rel="noopener noreferrer">${esc(r.justificatifs)}</a>`:esc(r.justificatifs)}</p>`:""}
   </div>`;
 }
 /* ---------- Fiche d'un rapport hebdomadaire : circuit de validation ---------- */
@@ -4352,7 +4407,7 @@ function heroAccueil(sousTitre){
   const c = compte(), h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
   const prenom = String(c?.nom||"").trim().split(/\s+/)[0] || "";
   const date = new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-  return `<section class="hero"><div class="hl"><span class="avatar xl" aria-hidden="true">${esc(initiales(c?.nom))}</span><div><p>${salut},</p><h2>${esc(c?.nom || prenom)}</h2><p class="role">${esc(sousTitre || ROLES[role()]?.l || "")} · ${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p></div></div>
+  return `<section class="hero cine"><span class="orb o1" aria-hidden="true"></span><span class="orb o2" aria-hidden="true"></span><span class="orb o3" aria-hidden="true"></span><span class="grille" aria-hidden="true"></span><div class="hl"><span class="avatar xl" aria-hidden="true">${esc(initiales(c?.nom))}</span><div><p>${salut},</p><h2>${esc(c?.nom || prenom)}</h2><p class="role">${esc(sousTitre || ROLES[role()]?.l || "")} · ${esc(date.charAt(0).toUpperCase()+date.slice(1))}</p></div></div>
     <button class="srch" type="button" data-rech><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Rechercher un étudiant, une formation, un rapport…</button></section>`;
 }
 /* Frise de la semaine (accueil) : un cercle par jour, coloré selon les séances programmées */
@@ -4576,7 +4631,7 @@ function audit(action, objet, ref, details){
 }
 
 /* ---------------------------- Organigramme ---------------------------- */
-function vOrganigramme(){
+function vOrgaComptes(){
   const L = actifsTous().flatMap(c => ((c.fonctions||[]).length ? c.fonctions : c.role==="president" ? [{code:"PRESIDENT", com:null}] : []).map(f => ({...f, em:c.em, nom:c.nom, connecte:!!c.uid || c.role==="president"})));
   /* Une seule ligne par personne et par bloc, même si elle cumule plusieurs fonctions */
   const regrouper = X => { const m = new Map(); for (const x of X){ const g = m.get(x.em) || {...x, titres:[], rang:99}; const t = titreFonction(x); if (!g.titres.includes(t)) g.titres.push(t); g.rang = Math.min(g.rang, FONCTIONS[x.code]?.rang||99); m.set(x.em, g); } return [...m.values()].sort((a,b)=>a.rang-b.rang || a.nom.localeCompare(b.nom,"fr")); };
@@ -4593,13 +4648,10 @@ function vOrganigramme(){
       <p class="small muted">Noms repris du document de restructuration du bureau général 2026-2027. Touchez « Ouvrir » pour créer le compte avec sa fonction : il ne reste qu'à saisir l'adresse UVCI. Si la personne a déjà un compte sous un autre nom, ajoutez-lui plutôt la fonction depuis Administration › Comptes.</p>
       ${restants.map(([n,code,com,i])=>`<div class="prow"><span><b>${esc(n)}</b><br><span class="small muted">${esc(titreFonction({code,com}))}</span></span><button class="btn sm" data-orga="${i}">Ouvrir</button></div>`).join("")}</details>` : "");
   }
-  return `<div class="spread"><div><h2>Organigramme ${esc(P().annee||"")}</h2><p class="small muted">Fonctions actives. Une personne peut cumuler plusieurs fonctions avec un seul compte.</p></div></div>
+  return `<p class="small muted">Fonctions réellement attribuées dans l'application. Une personne peut cumuler plusieurs fonctions avec un seul compte.</p>
     ${cdc}
     <div class="card"><h3>Bureau exécutif</h3>${bureau.map(carte).join("") || '<div class="empty">Aucune fonction de bureau renseignée. La Présidence les attribue dans Administration › Comptes.</div>'}</div>
     <div class="cards2">${COMMISSIONS.map(([code]) => { const M = regrouper(L.filter(x=>x.com===code && !FONCTIONS[x.code]?.bureau)).map(x=>({...x, titres:x.titres.map(t=>t.replace(" — "+comCourt(code),""))})); return `<div class="card"><h3>${esc(comNom(code))}</h3>${M.map(carte).join("") || '<p class="small muted">Titulaires à nommer.</p>'}</div>`; }).join("")}</div>`;
-}
-function bindOrganigramme(){
-  $("#main").querySelectorAll("[data-orga]").forEach(b => b.onclick = () => { const [nom, code, com] = ORGA_CDC[Number(b.dataset.orga)]; formCompte(null, {nom, fonctions:[{code, com}]}); });
 }
 
 /* =====================================================================
@@ -4866,6 +4918,50 @@ function vReferentiel(){
 }
 
 const ORGA_CDC = ROSTER.map(r=>[r.nom, r.code, compDe(r.comp).com]);
+
+/* =====================================================================
+   v45 · Organigramme interactif (schéma) + onglet « Comptes et fonctions »
+   ===================================================================== */
+const ORG_NOEUD = (r, i, cp) => { const c = compteDeR(r); const etat = c ? ((c.uid || c.role==="president") ? "Compte actif" : "Jamais connecté") : "Pas de compte";
+  return `<button type="button" class="onode ${c?(c.uid||c.role==="president"?"on":"wait"):"off"}" data-onode="${i}" aria-label="${esc(r.nom)}, ${esc(r.titre)}. ${etat}. Ouvrir la fiche.">
+    <span class="avatar sm" aria-hidden="true">${esc(initiales(r.nom.replace(/^[A-ZÉÈÀÂÎÔÛÇ' -]{3,} /,"")))}</span>
+    <span class="onode-t"><b>${esc(r.nom)}</b><small>${esc(r.titre)}</small></span><span class="onode-s">${etat}</span></button>`; };
+function vOrganigramme(){
+  const sub = ["schema","comptes"].includes(S.sub.orga) ? S.sub.orga : "schema";
+  const tabs = `<div class="subtabs" role="group" aria-label="Organigramme"><button data-osub="schema" aria-pressed="${sub==="schema"}">Schéma du bureau</button><button data-osub="comptes" aria-pressed="${sub==="comptes"}">Comptes et fonctions</button></div>`;
+  let body;
+  if (sub==="comptes") body = vOrgaComptes();
+  else {
+    const q = normNom(S.sub.orgq||""), filtre = r => !q || normNom(r.nom+" "+r.titre).includes(q);
+    const chef = ROSTER.findIndex(r=>r.code==="PRESIDENT");
+    const branche = c => { const M = ROSTER.map((r,i)=>[r,i]).filter(([r,i])=>r.comp===c.id && c.id!=="PRESIDENCE" && filtre(r)); if (!M.length) return "";
+      return `<section class="obranch" style="--cc:${c.coul[0]};--ct:${c.coul[1]};--cl:${c.coul[2]}"><h3 class="obranch-h"><span>${esc(c.court)}</span><small>${M.length} membre${M.length>1?"s":""}</small></h3><div class="obranch-b">${M.map(([r,i])=>ORG_NOEUD(r,i,c)).join("")}</div></section>`; };
+    const vp = ROSTER.findIndex(r=>r.code==="VICE_PRESIDENT");
+    body = `<div class="osearch"><label class="f" for="orgq">Chercher un membre ou une fonction<input id="orgq" type="search" value="${esc(S.sub.orgq||"")}" autocomplete="off" maxlength="60"></label></div>
+      <div class="otree" aria-label="Schéma de l'organisation">
+        <div class="otop">${ORG_NOEUD(ROSTER[chef],chef)}${ORG_NOEUD(ROSTER[vp],vp)}</div>
+        <div class="otrunk" aria-hidden="true"></div>
+        <div class="obranches">${COMPOSANTES.filter(c=>c.id!=="PRESIDENCE").map(branche).join("") || '<div class="empty">Aucun membre ne correspond.</div>'}</div>
+      </div>
+      <p class="small muted">Touchez un nom pour lire sa mission et ses attributions. Les délégués ne sont pas automatiquement membres du bureau. Référentiel du 20 décembre 2026, en attente de validation par le bureau.</p>`;
+  }
+  return `<div class="spread"><div><h2>Organigramme ${esc(P().annee||"")}</h2><p class="small muted">Bureau général : Présidence, Secrétariat général, Gestion financière et trois pôles.</p></div></div>${tabs}${body}`;
+}
+function ficheNoeud(i){
+  const r = ROSTER[i], cp = compDe(r.comp), c = compteDeR(r);
+  openSheet(`<div class="spread"><div><h2>${esc(r.nom)}</h2><p class="small muted">${esc(r.titre)} · ${esc(cp.nom)}</p></div><button class="btn sm ghost" data-close type="button">Fermer</button></div>
+    <p><span class="pill ${c?(c.uid||c.role==="president"?"ok":"warn"):"mute"}">${c?(c.uid||c.role==="president"?"Compte actif":"Jamais connecté"):"Pas de compte"}</span></p>
+    ${r.mission?`<p><b>Mission principale.</b> ${esc(r.mission)}</p>`:`<p><b>Rattachement.</b> ${esc(cp.mission)}</p>`}
+    <h4>Attributions</h4><ul class="mb-a">${r.attrib.map(a=>`<li>${esc(a)}</li>`).join("")}</ul>${r.note?`<p class="small muted">${esc(r.note)}</p>`:""}
+    <p class="small muted"><b>Indicateur de suivi :</b> ${esc(cp.indic)}</p>`);
+}
+function bindOrganigramme(){
+  const M = $("#main");
+  M.querySelectorAll("[data-osub]").forEach(b => b.onclick = () => { S.sub.orga = b.dataset.osub; render(); });
+  M.querySelectorAll("[data-onode]").forEach(b => b.onclick = () => ficheNoeud(Number(b.dataset.onode)));
+  const q = $("#orgq"); if (q) q.oninput = () => { S.sub.orgq = q.value; const pos = q.selectionStart; render(); const n = $("#orgq"); if (n){ n.focus(); try { n.setSelectionRange(pos,pos); } catch(e){} } };
+  M.querySelectorAll("[data-orga]").forEach(b => b.onclick = () => { const [nom, code, com] = ORGA_CDC[Number(b.dataset.orga)]; formCompte(null, {nom, fonctions:[{code, com}]}); });
+}
 
 /* ------------------------------ Décisions ------------------------------ */
 const DEC_ST = ["Brouillon","Émise","Examen SG","Confiée","En cours","Exécutée","Suspendue","Annulée"];
@@ -5731,7 +5827,7 @@ function ficheRA(id){
   const sec = (t, v) => v ? `<h4>${t}</h4><p>${esc(v)}</p>` : "";
   openSheet(`<div class="spread"><div><h2>${esc(r.titre)}</h2><p class="small muted">Rapport d'activité · ${esc(dFR(r.date))} · rédigé par ${esc(r.auteurNom||"")}</p></div>${pillRE(r)}</div>
     <div class="kpis">${kpi(esc(r.participants??"—"),"participants","g")}${kpi(esc(r.objectifs||"—"),"objectifs")}${kpi(esc(F(Number(r.depenses)||0))+" F","dépenses déclarées")}</div>
-    <div class="rep">${sec("Déroulement", r.deroulement)}${sec("Points forts", r.pointsForts)}${sec("Difficultés", r.difficultes)}${sec("Détail des dépenses", r.detailDepenses)}${sec("Recommandations", r.recommandations)}${/^https?:\/\//i.test(String(r.lien||""))?`<p><a href="${esc(urlSure(r.lien))}" target="_blank" rel="noopener">Photos et documents</a></p>`:""}</div>
+    <div class="rep">${sec("Déroulement", r.deroulement)}${sec("Points forts", r.pointsForts)}${sec("Difficultés", r.difficultes)}${sec("Détail des dépenses", r.detailDepenses)}${sec("Recommandations", r.recommandations)}${/^https?:\/\//i.test(String(r.lien||""))?`<p><a href="${esc(urlSure(r.lien))}" target="_blank" rel="noopener noreferrer">Photos et documents</a></p>`:""}</div>
     ${r.controle?`<div class="quote">Contrôle du Secrétariat général : ${esc(r.controle.par)} le ${new Date(r.controle.le).toLocaleDateString("fr-FR")}${r.controle.obs?` · ${esc(r.controle.obs)}`:""}</div>`:""}
     ${r.statut==="À compléter" && r.retour?`<div class="banner">Retourné à compléter par ${esc(r.retour.par)} (${esc(r.retour.niveau||"")}) le ${new Date(r.retour.le).toLocaleDateString("fr-FR")} : ${esc(r.retour.obs||"")}</div>`:""}
     ${r.validation && r.statut==="Validé"?`<div class="quote">Validé par la Présidence le ${new Date(r.validation.le).toLocaleDateString("fr-FR")}${r.validation.obs?` · ${esc(r.validation.obs)}`:""}</div>`:""}
@@ -5925,11 +6021,11 @@ function ficheProg(id){
       ${e.type==="tutorat"?`<dt>${specsDe(e).length>1?"Groupes":"Groupe"}</dt><dd>${esc(libSpecs(e))}</dd>`:""}
       ${e.type==="communaute"&&e.public?`<dt>Public</dt><dd>${esc(e.public)}</dd>`:""}
       <dt>${e.type==="tutorat"?"Tuteur(s)":"Intervenant(s)"}</dt><dd>${(e.intervenants||[]).map(nomDe).map(esc).join(", ")||"—"}</dd>
-      <dt>Lieu</dt><dd>${esc(e.mode||"")}${e.lieu?` · ${esc(e.lieu)}`:""}${e.lien?`<br><a href="${esc(urlSure(e.lien))}" target="_blank" rel="noopener">Rejoindre / ouvrir le lien</a>`:""}</dd>
+      <dt>Lieu</dt><dd>${esc(e.mode||"")}${e.lieu?` · ${esc(e.lieu)}`:""}${e.lien?`<br><a href="${esc(urlSure(e.lien))}" target="_blank" rel="noopener noreferrer">Rejoindre / ouvrir le lien</a>`:""}</dd>
       <dt>Programmé par</dt><dd>${esc(e.creeParNom||"")}</dd>
     </dl>
     ${e.description?`<div class="quote">${esc(e.description)}</div>`:""}
-    ${dem?`<div class="card"><h3>Demande du délégué</h3><p class="small"><b>${esc(dem.matiere)}</b> · ${esc(dem.delegueNom||"")}</p><p class="small">${esc(dem.besoin||"")}</p>${dem.lien?`<a class="small" href="${esc(urlSure(dem.lien))}" target="_blank" rel="noopener">Document du cours</a>`:""}</div>`:""}
+    ${dem?`<div class="card"><h3>Demande du délégué</h3><p class="small"><b>${esc(dem.matiere)}</b> · ${esc(dem.delegueNom||"")}</p><p class="small">${esc(dem.besoin||"")}</p>${dem.lien?`<a class="small" href="${esc(urlSure(dem.lien))}" target="_blank" rel="noopener noreferrer">Document du cours</a>`:""}</div>`:""}
     ${e.statut==="Annulée"&&e.motif?`<div class="banner">Annulée : ${esc(e.motif)}</div>`:""}
     ${se?`<div class="card"><h3>Pointage</h3><p class="small">${resume(se.presences)} · ${esc(se.validation?.statut||"Soumise")}</p></div>`:e.seanceId?`<p class="small muted">Séance pointée par ${esc(e.pointePar||"")}.</p>`:""}
     ${pt?`<div class="card"><h3>Pointage</h3><p class="small">${resume(pt.presences)} · par ${esc(pt.parNom||"")}</p></div>`:e.type==="tutorat"&&e.statut==="Tenue"&&!pt?`<p class="small muted">Séance pointée par ${esc(e.pointePar||"")}.</p>`:""}

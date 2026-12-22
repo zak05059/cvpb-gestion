@@ -1,5 +1,5 @@
 /* Service worker CVPB Manager : fonctionne hors ligne et affiche les notifications. */
-const VERSION = "cvpb-v44";
+const VERSION = "cvpb-v46";
 const COQUILLE = ["./", "index.html", "app.js", "fb.js", "firebase-config.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon.png", "badge-96.png", "unbounded-700.woff2"];
 
@@ -32,7 +32,7 @@ self.addEventListener("fetch", e => {
     })));
   } else {
     // Bibliothèques Firebase et polices : cache d'abord
-    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const c = res.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); return res; })));
+    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); } return res; })));
   }
 });
 self.addEventListener("notificationclick", e => {
