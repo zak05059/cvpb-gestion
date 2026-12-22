@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CVPB">
 <link rel="preload" as="font" type="font/woff2" href="unbounded-700.woff2" crossorigin>
-<link rel="modulepreload" href="app.js?v=46">
+<link rel="modulepreload" href="app.js?v=48">
 <style>
 :root{
   /* Charte CVPB : violet du livre + vert de l'anneau, fond blanc légèrement lilas. Barre d'en-tête violette, navigation en onglets défilants, contenu en cartes. */
@@ -1474,6 +1474,37 @@ ol.mb-a.ol{margin-left:0}
 .btn,.subtabs button,.bnav a,.bnav button,[data-close]{min-height:44px}
 .onode:focus-visible,.subtabs button:focus-visible,.btn:focus-visible,.srch:focus-visible{outline:3px solid var(--vert);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){.hero .orb,.obranch{animation:none !important}.onode{transition:none}}
+
+/* ===== v47 · formulaires de rapports modernes ===== */
+.rtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.rtype{display:grid;gap:4px;text-align:left;padding:14px;min-height:76px;border-radius:18px;border:1.5px solid var(--line);background:var(--surface);color:inherit;font:inherit;cursor:pointer;transition:transform .2s ease,border-color .2s ease,background-color .2s ease,box-shadow .2s ease}
+.rtype b{font-family:var(--display);font-size:.84rem}.rtype small{color:var(--muted);font-size:.76rem;line-height:1.35}
+.rtype:hover{transform:translateY(-2px)}
+.rtype[aria-checked="true"]{border-color:var(--violet);background:var(--violet-soft);box-shadow:0 6px 18px rgba(130,11,137,.18)}
+:root[data-theme="dark"] .rtype[aria-checked="true"]{background:rgba(130,11,137,.25);border-color:#C79BD2}
+.rform h3{font-family:var(--display);font-size:.82rem;margin:14px 0 6px}
+.rform h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.scrollx{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.chips.scrollx::-webkit-scrollbar{display:none}
+.chips .chip{min-height:40px;cursor:pointer;flex:none;white-space:nowrap;font:inherit;font-size:.84rem;color:inherit}
+.chips .chip[aria-pressed="true"]{background:var(--violet);color:#fff;border-color:var(--violet)}
+:root[data-theme="dark"] .chips .chip[aria-pressed="true"]{color:#170F1D;font-weight:700}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:.9rem}
+.chk input{width:22px;height:22px;accent-color:var(--vert)}
+.rprev{margin:10px 0;padding:12px 14px;border-radius:16px;background:var(--surface-2,var(--surface));border:1px dashed var(--vert);font-size:.9rem}
+.rtype:focus-visible,.chips .chip:focus-visible{outline:3px solid var(--vert);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.rtype{transition:none}.rtype:hover{transform:none}}
+
+/* ===== v48 · correctifs d'audit : cibles tactiles, contrastes, libellés ===== */
+html:root,html:root[data-theme="light"]{--vert:#1E7A31;--vert-soft:#E3F4E6}
+.bell,.carrou-fl{min-width:44px;min-height:44px}
+.carrou-fl{width:44px;height:44px}
+.bell{width:44px;height:44px}
+.brand{min-width:0;flex:1 1 auto}.brand>div{min-width:0}.brand h1,.brand small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.carrou-pts button{position:relative;min-width:28px;min-height:28px;background:transparent}
+.carrou-pts button::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:99px;background:var(--line-2);transition:width .35s var(--ease-o),background .35s}
+.carrou-pts button[aria-current]::before{width:26px;background:linear-gradient(90deg,var(--c-violet),var(--c-vert))}
+.carrou-pts button[aria-current]{width:34px}
 </style>
 <script>try{var t=localStorage.getItem("cvpb-theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -1525,6 +1556,6 @@ ol.mb-a.ol{margin-left:0}
   setTimeout(function(){ montre(""); }, 8000);
 })();
 </script>
-<script type="module" src="app.js?v=46"></script>
+<script type="module" src="app.js?v=48"></script>
 </body>
 </html>

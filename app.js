@@ -402,7 +402,7 @@ const S = {
   loaded:{}, C:null, pf:{types:["academie","tutorat","communaute","reunion"], vue:"semaine", ref:"", miens:false}, sub:{equipe:"", delegues:"demandes", caisse:"synthese", pedagogie:"seances", admin:"comptes", etudiants:""},
   f:{q:"", niveau:"", situation:"", spec:"", type:""}, rf:{q:"", nature:"", mois:"", statut:"valides"},
   firstJournal:true,
-  consignes:[], evaluations:[], messages:[], formations:[], affectations:[], missions:[], rapportsHebdo:[], dossiers:[], rapportsResp:[], syntheses:[], sf:{sem:"", st:""}, df:{st:"ouverts"}, cf2:{st:"", q:""}, editRH:null, mf:{onglet:"attente", type:""}, classements:[], cf:{statut:"", dest:""}, evalP:"", classP:"", rp:{type:"", mois:"", a:"", b:"", tut:""}
+  consignes:[], evaluations:[], messages:[], formations:[], affectations:[], missions:[], rapportsHebdo:[], dossiers:[], rapportsResp:[], syntheses:[], sf:{sem:"", st:""}, df:{st:"ouverts"}, cf2:{st:"", q:""}, editRH:null, mf:{onglet:"attente", type:""}, classements:[], cf:{statut:"", dest:""}, evalP:"", classP:"", rp:{type:"", mois:"", a:"", b:"", tut:"", mens:"", etat:"", niv:"", st:"", q:"", acad:""}
 };
 /* Aperçu « voir comme » (Président seulement, lecture seule) : l'état vit dans l'onglet (sessionStorage) */
 const APK = "cvpb-apercu";
@@ -2257,7 +2257,7 @@ const POLES = [
 const TPOLE = {"t-accueil":"accueil","t-programme":"programme","t-notifs":"notifications","t-consignes":"consignes","t-taches":"taches","t-reunions":"reunions","t-organigramme":"organigramme","t-hebdo":"equipe","t-rapports":"equipe","t-nouveau":"equipe","t-etudiants":"suivi","t-delegues":"delegues","t-classement":"classement","t-compte":"compte"};
 const poleDe = id => (POLES.find(([,L])=>L.includes(id)) || POLES.find(([,L])=>L.includes(TPOLE[id]||id)) || ["Autres"])[0];
 /* v41 · Design Pulse : couleur et texte de chaque pôle (menu plein écran et carrousel de l'accueil) */
-const POLE_STYLE = {"Pilotage":["#820B89","#fff","#E08BE8"],"Présidence":["#3A0640","#fff","#C79BD2"],"Secrétariat général":["#FFC24D","#170F1D","#FFC24D"],"Gestion financière":["#E1FEFE","#170F1D","#E1FEFE"],"Pôle académique":["#30A346","#fff","#6FD27F"],"Mon tutorat":["#1f7a2e","#fff","#6FD27F"],"Pôle communication":["#FF6B57","#170F1D","#FF9A8B"],"Administration":["#5E0664","#fff","#D6A0DC"],"Autres":["#5E5266","#fff","#CDBFD6"]};
+const POLE_STYLE = {"Pilotage":["#820B89","#fff","#E08BE8"],"Présidence":["#3A0640","#fff","#C79BD2"],"Secrétariat général":["#FFC24D","#170F1D","#FFC24D"],"Gestion financière":["#E1FEFE","#170F1D","#E1FEFE"],"Pôle académique":["#1E7A31","#fff","#6FD27F"],"Mon tutorat":["#1f7a2e","#fff","#6FD27F"],"Pôle communication":["#FF6B57","#170F1D","#FF9A8B"],"Administration":["#5E0664","#fff","#D6A0DC"],"Autres":["#5E5266","#fff","#CDBFD6"]};
 const poleCoul = p => (POLE_STYLE[p]||POLE_STYLE.Autres);
 function grouper(items){
   const G = POLES.map(([p])=>[p,[]]), autres = [];
@@ -3013,33 +3013,89 @@ function rptClassement(p){
   imprimer(`Classement de l'équipe · ${moisLibelle(p)}`, "Score sur 100 : 60 % automatique + 40 % appréciation de la Présidence", T_(["#Rang","Nom","Rôle","#Auto","#Président","#Score"], L.map((x,i)=>[x.t==null?"—":i+1,x.c.nom,ROLES[x.c.role]?.l||"",x.a.v==null?"—":Math.round(x.a.v),x.m==null?"—":Math.round(x.m),x.t==null?"—":Math.round(x.t)])) + SIG("Le Secrétaire général","Le Président"), `CVPB_classement_${p}`);
 }
 
+/* v47 · Formulaire de rapports moderne : cartes de choix, filtres mensualité / étudiants, aperçu en direct */
+const TYPES_RPT = {
+  global:["Activité mensuelle","Vue d'ensemble de la CVPB sur un mois","mensuel"],
+  financier:["Financier","Encaissements, cotisations en retard, caisse","periode"],
+  mensualites:["Mensualités","État des mensualités, étudiant par étudiant","mens"],
+  tutorat:["Tutorat","Séances, présence, interventions des tuteurs","periode"],
+  classement:["Classement","Classement de l'équipe sur un mois","mensuel"]
+};
+const ETATS_MENS = [["","Tous les états"],["impaye","Délai dépassé"],["delai","Échéance atteinte"],["rappel","Dans moins de 7 jours"],["avenir","À venir"],["paye","Payé"]];
+function lignesMensualites(r){
+  const q = normNom(r.q||"");
+  const L = [];
+  for (const s of S.etudiants){
+    if (r.st==="Actif" && s.statut==="Inactif") continue; if (r.st==="Inactif" && s.statut!=="Inactif") continue;
+    if (r.niv && s.niveau!==r.niv) continue;
+    if (r.acad==="1" && !s.academie) continue;
+    if (q && !normNom(s.matricule+" "+s.nom).includes(q)) continue;
+    const e = S.C.etu[s.matricule]; if (!e?.ech) continue;
+    for (const x of e.ech.liste){ if (r.mens && x.code!==r.mens) continue; if (r.etat && x.etat!==r.etat) continue; L.push({s, x}); }
+  }
+  return L.sort((p,q2)=>p.s.nom.localeCompare(q2.s.nom,"fr") || p.x.date.localeCompare(q2.x.date));
+}
+const moisDisponibles = () => { const e = Object.values(S.C?.etu||{}).find(v=>v?.ech); return e ? e.ech.liste.map(x=>[x.code,x.libelle]) : []; };
+function rptMensualites(r){
+  const L = lignesMensualites(r), du = L.reduce((a,{x})=>a+x.reste,0), payees = L.filter(({x})=>x.etat==="paye").length;
+  const filtres = [r.mens && (moisDisponibles().find(m=>m[0]===r.mens)?.[1]||r.mens), r.etat && ETATS_MENS.find(e=>e[0]===r.etat)[1], r.niv, r.st && r.st!=="Tous" ? "étudiants "+r.st.toLowerCase()+"s" : "", r.acad==="1" && "inscrits à l'Académie", r.q && `recherche « ${r.q} »`].filter(Boolean);
+  imprimer("État des mensualités", `Situation au ${dFR(today())}${filtres.length?" · "+filtres.join(" · "):""}`, `
+    ${KP([[new Set(L.map(({s})=>s.matricule)).size,"étudiants concernés"],[L.length,"mensualités listées"],[L.length?pct(payees/L.length):"—","mensualités payées"],[FC(du),"reste à payer"]])}
+    ${T_(["Matricule","Étudiant","Niveau","Mensualité","Échéance","#Payé","#Reste","État","Payée le"], L.map(({s,x})=>[s.matricule,s.nom,s.niveau||"",x.libelle,dFR(x.date),F(x.paye),F(x.reste),ETAT_ECH[x.etat]?.[0]||x.etat,x.payeLe?dFR(x.payeLe):"—"]), "Aucune mensualité ne correspond à ces filtres.")}
+    ${SIG("La Responsable des encaissements","Le Président")}`, `CVPB_mensualites_${today()}`);
+}
+function plageRapide(code){
+  const t = new Date(); const y = t.getFullYear(), m = t.getMonth();
+  const f = d => isoD(d);
+  return {mois:[f(new Date(y,m,1)), f(new Date(y,m+1,0))], precedent:[f(new Date(y,m-1,1)), f(new Date(y,m,0))], trimestre:[f(new Date(y,m-2,1)), f(new Date(y,m+1,0))], annee:[f(new Date(y,0,1)), f(new Date(y,11,31))]}[code];
+}
 function vRapports(){
   const types = [
-    lectureTotale() && ["global","Rapport d'activité mensuel (global)"],
-    can("fin.voir") && ["financier","Rapport financier"],
-    can("tut.voir") && ["tutorat","Rapport de tutorat"],
-    lectureTotale() && ["classement","Classement de l'équipe"]
+    lectureTotale() && "global", can("fin.voir") && "financier", can("fin.voir") && "mensualites", can("tut.voir") && "tutorat", lectureTotale() && "classement"
   ].filter(Boolean);
-  const r = S.rp; if (!types.some(t=>t[0]===r.type)) r.type = types[0]?.[0];
-  const mensuel = ["global","classement"].includes(r.type);
+  const r = S.rp; if (!types.includes(r.type)) r.type = types[0];
+  const mode = TYPES_RPT[r.type]?.[2], mensuel = mode==="mensuel";
   const tuteurs = Object.values(S.T?.parTuteur||{}).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),"fr"));
-  return `<div><h2>Rapports PDF</h2><p class="small muted">Générez un rapport mis en page (format A4, logo CVPB, zones de signature). Dans la fenêtre qui s'ouvre, choisissez « Enregistrer au format PDF », puis partagez-le sur WhatsApp ou par e-mail.</p></div>
-  <div class="card form">
-    <label class="f" for="rpT">Type de rapport<select id="rpT">${opts(types, r.type)}</select></label>
-    ${mensuel?`<label class="f" for="rpM">Mois<select id="rpM">${opts(derniersMois(12).map(m=>[m, moisLibelle(m)]), r.mois)}</select></label>`
-    :`<div class="g2"><label class="f" for="rpA">Du<input type="date" id="rpA" value="${r.a}"></label><label class="f" for="rpB">Au<input type="date" id="rpB" value="${r.b}"></label></div>`}
+  let apercu = "";
+  if (r.type==="mensualites"){ const L = lignesMensualites(r); apercu = `<div class="rprev" role="status" aria-live="polite"><b>${new Set(L.map(({s})=>s.matricule)).size}</b> étudiant(s) · <b>${L.length}</b> mensualité(s) · reste à payer <b>${F(L.reduce((a,{x})=>a+x.reste,0))} FCFA</b></div>`; }
+  const chip = (k, v, l) => `<button type="button" class="chip" data-rf="${k}" data-v="${esc(v)}" aria-pressed="${(r[k]||"")===v}">${esc(l)}</button>`;
+  const mdisp = moisDisponibles();
+  return `<div><h2>Rapports PDF</h2><p class="small muted">Choisissez un rapport, réglez les filtres, puis générez un document mis en page (A4, logo CVPB, signatures). Dans la fenêtre qui s'ouvre, choisissez « Enregistrer au format PDF », puis partagez-le sur WhatsApp ou par e-mail.</p></div>
+  <div class="rtypes" role="radiogroup" aria-label="Type de rapport">${types.map(k=>`<button type="button" class="rtype" role="radio" aria-checked="${k===r.type}" data-rt="${k}"><b>${esc(TYPES_RPT[k][0])}</b><small>${esc(TYPES_RPT[k][1])}</small></button>`).join("")}</div>
+  <div class="card form rform">
+    <h3>Période</h3>
+    ${r.type==="mensualites" ? `<p class="small muted">Les mensualités sont lues à la date du jour : choisissez les filtres ci-dessous.</p>`
+    : mensuel ? `<label class="f" for="rpM">Mois<select id="rpM">${opts(derniersMois(12).map(m=>[m, moisLibelle(m)]), r.mois)}</select></label>`
+    : `<div class="chips" role="group" aria-label="Périodes rapides">${[["mois","Ce mois"],["precedent","Mois dernier"],["trimestre","3 derniers mois"],["annee","Cette année"]].map(([k,l])=>`<button type="button" class="chip" data-pr="${k}">${l}</button>`).join("")}</div>
+      <div class="g2"><label class="f" for="rpA">Du<input type="date" id="rpA" value="${esc(r.a)}"></label><label class="f" for="rpB">Au<input type="date" id="rpB" value="${esc(r.b)}"></label></div>`}
     ${r.type==="tutorat"?`<label class="f" for="rpU">Tuteur<select id="rpU">${opts(tuteurs.map(t=>[t.doc,t.nom]), r.tut, "Tous les tuteurs")}</select></label>`:""}
+    ${r.type==="mensualites" ? `<h3>Mensualité</h3><div class="chips scrollx" role="group" aria-label="Mensualité">${chip("mens","","Toutes")}${mdisp.map(([c,l])=>chip("mens",c,l)).join("")}</div>
+      <h3>État</h3><div class="chips" role="group" aria-label="État">${ETATS_MENS.map(([k,l])=>chip("etat",k,l)).join("")}</div>
+      <h3>Étudiants</h3>
+      <div class="g2"><label class="f" for="rfN">Niveau<select id="rfN">${opts(NIVEAUX_UVCI.map(n=>[n,n]), r.niv, "Tous les niveaux")}</select></label>
+      <label class="f" for="rfS">Statut<select id="rfS">${opts([["Actif","Actifs"],["Inactif","Inactifs"]], r.st, "Tous")}</select></label></div>
+      <label class="f" for="rfQ">Chercher un étudiant (nom ou matricule)<input id="rfQ" type="search" value="${esc(r.q||"")}" autocomplete="off" maxlength="60"></label>
+      <label class="chk"><input type="checkbox" id="rfA" ${r.acad==="1"?"checked":""}> Seulement les inscrits à la CVPB Académie</label>
+      <p><button type="button" class="btn sm ghost" id="rfReset">Réinitialiser les filtres</button></p>${apercu}` : ""}
     <div class="row"><button class="btn primary" id="rpGo">${ICO.rapports} Générer le PDF</button></div>
   </div>
-  <div class="card"><h3>Autres documents PDF</h3><p class="small">La <b>fiche individuelle d'un étudiant</b> se télécharge depuis sa fiche (bouton « PDF »). La <b>fiche d'évaluation d'un responsable ou d'un tuteur</b> se télécharge depuis Évaluations.</p></div>`;
+    <div class="card"><h3>Autres documents PDF</h3><p class="small">La <b>fiche individuelle d'un étudiant</b> se télécharge depuis sa fiche (bouton « PDF »). La <b>fiche d'évaluation d'un responsable ou d'un tuteur</b> se télécharge depuis Évaluations.</p></div>`;
 }
 function bindRapports(){
   const r = S.rp, on = (s, ev, fn) => { const el = $(s); if (el) el[ev] = fn; };
-  on("#rpT","onchange",e=>{ r.type=e.target.value; render(); });
+  const M = $("#main");
+  M.querySelectorAll("[data-rt]").forEach(b => b.onclick = () => { r.type = b.dataset.rt; render(); });
+  M.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { r[b.dataset.rf] = b.dataset.v; render(); });
+  M.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => { [r.a, r.b] = plageRapide(b.dataset.pr); render(); });
   on("#rpM","onchange",e=>{ r.mois=e.target.value; });
   on("#rpA","onchange",e=>{ r.a=e.target.value; }); on("#rpB","onchange",e=>{ r.b=e.target.value; });
   on("#rpU","onchange",e=>{ r.tut=e.target.value; });
+  on("#rfN","onchange",e=>{ r.niv=e.target.value; render(); }); on("#rfS","onchange",e=>{ r.st=e.target.value; render(); });
+  on("#rfA","onchange",e=>{ r.acad=e.target.checked?"1":""; render(); });
+  on("#rfReset","onclick",()=>{ Object.assign(r,{mens:"",etat:"",niv:"",st:"",q:"",acad:""}); render(); });
+  const q = $("#rfQ"); if (q) q.oninput = () => { r.q = q.value; const p = q.selectionStart; render(); const n = $("#rfQ"); if (n){ n.focus(); try { n.setSelectionRange(p,p); } catch(e){} } };
   on("#rpGo","onclick",()=>{
+    if (r.type==="mensualites") return rptMensualites(r);
     if (!["global","classement"].includes(r.type) && (!r.a || !r.b || r.a > r.b)) return toast("Vérifiez les dates de la période.");
     ({global:()=>rptGlobal(r.mois), classement:()=>rptClassement(r.mois), financier:()=>rptFinancier(r.a, r.b), tutorat:()=>rptTutorat(r.a, r.b, r.tut)})[r.type]();
   });
@@ -4671,7 +4727,7 @@ const COMPOSANTES = [
    mission:"Administration rigoureuse des ressources de la communauté, par deux fonctions complémentaires mais distinctes : la collecte et la trésorerie.",
    indic:"Traçabilité des recettes, dépenses et cotisations",
    fonctionnement:["La collecte des recettes et la gestion de la trésorerie doivent être distinctes.","Chaque somme collectée doit être enregistrée, justifiée et transmise selon une procédure définie.","Les dépenses doivent être autorisées par les personnes compétentes et accompagnées de justificatifs.","Un état financier périodique doit permettre au Président et au bureau de connaître la situation réelle des ressources.","La transparence financière est une responsabilité collective, et non uniquement celle des deux responsables financiers."]},
-  {id:"ACADEMIQUE", nom:"Pôle Développement académique, Formation et Accompagnement", court:"Pôle académique", com:"FORMATION", coul:["#30A346","#fff","#6FD27F"],
+  {id:"ACADEMIQUE", nom:"Pôle Développement académique, Formation et Accompagnement", court:"Pôle académique", com:"FORMATION", coul:["#1E7A31","#fff","#6FD27F"],
    mission:"Accompagner les étudiants dans leur réussite universitaire et développer leurs compétences académiques, numériques et professionnelles. Axe prioritaire de la communauté ; la CVPB Académie en est le dispositif de formation complémentaire.",
    indic:"Formations réalisées, participation et progression des apprenants",
    fonctionnement:["Identification des besoins des étudiants.","Élaboration des programmes pédagogiques.","Planification des séances.","Communication et mobilisation des apprenants.","Exécution des formations.","Évaluation des résultats.","Production des bilans."]},
@@ -4859,7 +4915,7 @@ function vMaFiche(){
   const mesD = mesDecisions().filter(d=>DEC_OUVERTES.includes(d.statut)), retD = mesD.filter(decRetard);
   const ra = mesRAaFaire().length;
   const indic = `<div class="kpis">${kpi(mesT.length,"tâches en cours")}${kpi(retT.length,"tâches en retard", retT.length?"bad":"g")}${kpi(mesD.length,"décisions à exécuter")}${kpi(ra,"rapports d'activité à rendre", ra?"warn":"g")}</div>`;
-  const delFiche = (!R.length && estDelegue()) ? `<section class="comp" style="--cc:#30A346;--ct:#fff;--cl:#6FD27F"><header class="comp-h"><span class="comp-n">★</span><div><h3>Délégué</h3><p>Relais entre les étudiants et le bureau général</p></div></header><div class="comp-b"><p class="mb-m">${esc(DELEGUES_GUIDE.role)}</p><h4>Mes missions</h4><ul class="mb-a">${DELEGUES_GUIDE.missions.map(([k])=>`<li>${esc(k)}</li>`).join("")}</ul><div class="rowb"><a class="btn sm" href="#delegues" data-goguide="1">Guide et remontée d'information</a></div></div></section>` : "";
+  const delFiche = (!R.length && estDelegue()) ? `<section class="comp" style="--cc:#1E7A31;--ct:#fff;--cl:#6FD27F"><header class="comp-h"><span class="comp-n">★</span><div><h3>Délégué</h3><p>Relais entre les étudiants et le bureau général</p></div></header><div class="comp-b"><p class="mb-m">${esc(DELEGUES_GUIDE.role)}</p><h4>Mes missions</h4><ul class="mb-a">${DELEGUES_GUIDE.missions.map(([k])=>`<li>${esc(k)}</li>`).join("")}</ul><div class="rowb"><a class="btn sm" href="#delegues" data-goguide="1">Guide et remontée d'information</a></div></div></section>` : "";
   const fiche = delFiche ? delFiche : R.length ? R.map(r=>{ const cp = compDe(r.comp), eq = ROSTER.filter(x=>x.comp===r.comp && x!==r);
     return `<section class="comp" style="--cc:${cp.coul[0]};--ct:${cp.coul[1]};--cl:${cp.coul[2]}"><header class="comp-h"><span class="comp-n">★</span><div><h3>${esc(r.titre)}</h3><p>${esc(cp.nom)}</p></div></header>
     <div class="comp-b">${r.mission?`<p class="mb-m"><b>Mission principale.</b> ${esc(r.mission)}</p>`:`<p class="mb-m"><b>Rattachement.</b> ${esc(cp.mission)}</p>`}
@@ -4980,7 +5036,7 @@ function vDecisions(){
   else if (f.st) L = L.filter(d=>d.statut===f.st);
   return `<div class="spread"><div><h2>Décisions de la Présidence</h2><p class="small muted">${gouvSup()?"Le Secrétariat général examine la formalisation, formule des observations et suit l'exécution, sans droit de veto.":"Les décisions dont vous êtes responsable d'exécution."}</p></div>${presidence()?`<button class="btn primary" id="newDec">${ICO.nouveau} Nouvelle décision</button>`:""}</div>
   <div class="kpis">${kpi(ouv.length,"en cours d'exécution")}${kpi(ret.length,"échéance dépassée",ret.length?"bad":"g")}${kpi(L.filter(d=>["Émise","Examen SG"].includes(d.statut)).length,"sans responsable")}${kpi(S.decisions.filter(d=>d.statut==="Exécutée").length,"exécutées","g")}</div>
-  <div class="filters"><select id="decf">${opts([["ouvertes","À suivre"],["retard","Échéance dépassée"],["","Toutes"],...DEC_ST.map(s=>[s,s])], f.st)}</select><span></span></div>
+  <div class="filters"><select id="decf" aria-label="Filtrer les décisions">${opts([["ouvertes","À suivre"],["retard","Échéance dépassée"],["","Toutes"],...DEC_ST.map(s=>[s,s])], f.st)}</select><span></span></div>
   ${L.length?`<div class="clist">${L.map(d=>{ const me = d.exec?.[ek(S.email)]; return `<button class="citem ${decRetard(d)?"late":""} ${d.statut==="Exécutée"?"done":""}" data-dec="${esc(d.id)}">
     <span class="t"><b>${esc(d.ref)}</b> · ${esc(d.titre)}</span>
     <span class="m"><span class="pill ${clsSt(d.statut)}">${esc(d.statut)}</span>${d.priorite!=="Normale"?`<span class="pill ${clsSt(d.priorite)}">${esc(d.priorite)}</span>`:""}<span>Échéance ${dFR(d.echeance)}</span>${(d.executants||[]).length?`<span>→ ${esc(d.executants.map(nomDe).join(", "))}</span>`:""}${me?`<span class="pill ${clsSt(me.statut)}">Ma part : ${esc(me.statut)}</span>`:""}</span></button>`; }).join("")}</div>`:`<div class="empty">Aucune décision pour ce filtre.</div>`}`;
@@ -5097,7 +5153,7 @@ function vTaches(){
   const mes = S.taches.filter(t=>executeur(t) && TACHE_OUV.includes(t.statut));
   return `<div class="spread"><div><h2>Tâches</h2><p class="small muted">Tâches attribuées à une personne ou à une équipe (commission), avec échéance et compte rendu.</p></div>${peutCreerTache()?`<button class="btn primary" id="newT">${ICO.nouveau} Nouvelle tâche</button>`:""}</div>
   <div class="kpis">${kpi(mes.length,"tâches à faire pour moi")}${kpi(mes.filter(tRetard).length,"en retard",mes.filter(tRetard).length?"bad":"g")}${gouvSup()?kpi(S.taches.filter(tRetard).length,"en retard (toute l'équipe)",S.taches.filter(tRetard).length?"bad":"g"):""}${kpi(S.taches.filter(t=>t.statut==="Terminée").length,"terminées","g")}</div>
-  <div class="filters"><select id="taf">${opts([["ouvertes","Ouvertes"],["retard","En retard"],["Terminée","Terminées"],["","Toutes"]], f.st)}</select>${gouvSup()?`<select id="taq">${opts([["","Toute l'équipe"],["moi","Les miennes"]], f.qui)}</select>`:"<span></span>"}</div>
+  <div class="filters"><select id="taf" aria-label="Filtrer les tâches par état">${opts([["ouvertes","Ouvertes"],["retard","En retard"],["Terminée","Terminées"],["","Toutes"]], f.st)}</select>${gouvSup()?`<select id="taq" aria-label="Filtrer les tâches par personne">${opts([["","Toute l'équipe"],["moi","Les miennes"]], f.qui)}</select>`:"<span></span>"}</div>
   ${L.length?`<div class="clist">${L.map(t=>`<button class="citem ${tRetard(t)?"late":""} ${t.statut==="Terminée"?"done":""}" data-tache="${esc(t.id)}">
     <span class="t">${["Urgente","Haute"].includes(t.priorite)?`<span class="pill ${clsSt(t.priorite)}">${esc(t.priorite)}</span> `:""}${esc(t.titre)}</span>
     <span class="m"><span class="pill ${clsSt(t.statut)}">${esc(t.statut)}</span><span>→ ${esc(t.dest ? (t.destNom||nomDe(t.dest)) : "Équipe " + comCourt(t.commission))}</span><span>Échéance ${dFR(t.echeance)}</span><span>· par ${esc(t.auteurNom)}</span></span></button>`).join("")}</div>`:`<div class="empty">Aucune tâche pour ce filtre.</div>`}`;
@@ -5252,7 +5308,7 @@ function vAudit(){
   const f = S.auf ||= {objet:""};
   const L = S.audit.filter(a=>!f.objet || a.objet===f.objet);
   return `<div class="spread"><div><h2>Journal d'audit</h2><p class="small muted">Toutes les créations, modifications, validations et changements de droits, horodatés et attribués. Ce journal ne peut être ni modifié ni effacé.</p></div></div>
-  <div class="filters"><select id="auf">${opts([["","Tous les objets"],["compte","Comptes et fonctions"],["decision","Décisions"],["tache","Tâches"],["reunion","Réunions"]], f.objet)}</select><span></span></div>
+  <div class="filters"><select id="auf" aria-label="Filtrer le journal par objet">${opts([["","Tous les objets"],["compte","Comptes et fonctions"],["decision","Décisions"],["tache","Tâches"],["reunion","Réunions"]], f.objet)}</select><span></span></div>
   <div class="tablewrap"><table><thead><tr><th>Date</th><th>Par</th><th>Action</th><th>Objet</th><th>Détail</th></tr></thead><tbody>
   ${L.map(a=>`<tr><td class="small">${new Date(a.le).toLocaleString("fr-FR")}</td><td>${esc(a.parNom)}</td><td class="small">${esc(a.action)}</td><td class="small">${esc(a.objet)} ${esc(a.ref||"")}</td><td class="small" style="white-space:normal">${esc(a.details ? JSON.stringify(a.details).slice(0,200) : "")}</td></tr>`).join("") || `<tr><td colspan="5"><div class="empty">Aucune entrée.</div></td></tr>`}
   </tbody></table></div><p class="small muted">Les 300 dernières entrées.</p>`;
